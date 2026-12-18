@@ -1,31 +1,24 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Download } from 'lucide-react'
+import { ArrowRight, ShoppingCart } from 'lucide-react'
 import { site, type SocialKey } from '../config/site'
 import { Logo } from './ui'
-import { baixarBeta, navItems, scrollToId } from '../lib/nav'
+import { comprar, navItems, scrollToId } from '../lib/nav'
+import { irPara } from '../lib/rota'
 
 const year = new Date().getFullYear()
 
 const socialLabels: Record<SocialKey, string> = { discord: 'Discord', youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
-const credits = [
-  ['Arena Corinthians (tela de título)', 'Jorge Morales Piderit', 'CC0'],
-  ['Final da Copa 2014 (card Jogar)', 'Danilo Borges / copa2014.gov.br', 'CC BY 3.0'],
-  ['RB Leipzig x Man. City (card ML)', 'Steffen Prößdorf', 'CC BY-SA 4.0'],
-  ['Cristiano Ronaldo (card Lenda)', 'YantsImages', 'CC BY-SA 4.0'],
-  ['Premiação Copa 2014 (card Conquistas)', 'Agência Brasil', 'CC BY 3.0 BR'],
-] as const
-
 export function FinalCta() {
   return (
     <section className="final">
       <div className="container final__inner">
-        <Logo size="lg" />
-        <h2>A nova era do futebol <i>começa no seu PC.</i></h2>
+        <h2>Seu clube. Sua carreira. <i>O futebol de verdade.</i></h2>
+        <p>{site.edition} por {site.price}{site.presale ? ' na pré-venda' : ''}.</p>
         <div className="final__ctas">
-          <button type="button" className="btn btn--volt btn--lg" onClick={baixarBeta}><Download size={18} aria-hidden="true" /> Baixar o BETA</button>
-          <button type="button" className="btn btn--ghost btn--lg" onClick={() => scrollToId('edicoes')}>Ver edições <ArrowRight size={18} aria-hidden="true" /></button>
+          <button type="button" className="btn btn--vio btn--lg" onClick={() => void comprar()}><ShoppingCart size={18} aria-hidden="true" /> {site.presale ? 'Garantir na pré-venda' : 'Comprar agora'}</button>
+          <button type="button" className="btn btn--ghost btn--lg" onClick={() => scrollToId('faq')}>Tirar dúvidas <ArrowRight size={18} aria-hidden="true" /></button>
         </div>
       </div>
     </section>
@@ -38,8 +31,8 @@ export function Footer() {
     <footer className="footer">
       <div className="container footer__grid">
         <div className="footer__brand">
-          <Logo size="md" onClick={() => scrollToId('inicio')} />
-          <p>A nova era do futebol.</p>
+          <Logo size="md" claro onClick={() => scrollToId('inicio')} />
+          <p>Exclusividade e realismo para o seu PES 2021.</p>
           {socials.length > 0 && (
             <div className="footer__social">
               {socials.map((k) => <a key={k} href={site.social[k]} target="_blank" rel="noopener noreferrer">{socialLabels[k]}</a>)}
@@ -51,17 +44,11 @@ export function Footer() {
           {navItems.map(([label, id]) => <button key={id} type="button" onClick={() => scrollToId(id)}>{label}</button>)}
         </div>
         <div>
-          <h4>Patch</h4>
-          <button type="button" onClick={baixarBeta}>Download do BETA</button>
-          <button type="button" onClick={() => scrollToId('roadmap')}>Roadmap</button>
-          <button type="button" onClick={() => scrollToId('lista')}>Contato</button>
+          <h4>Cliente</h4>
+          <button type="button" onClick={() => irPara('/entrar')}>Entrar / Criar conta</button>
+          <button type="button" onClick={() => irPara('/conta')}>Área do cliente</button>
+          {site.contactEmail && <a href={`mailto:${site.contactEmail}`}>Suporte</a>}
         </div>
-        <details className="footer__credits">
-          <summary>Créditos das fotografias</summary>
-          <ul>
-            {credits.map(([what, who, lic]) => <li key={what}>{what} — {who} · {lic} · Wikimedia Commons</li>)}
-          </ul>
-        </details>
       </div>
       <div className="container footer__legal">
         <p>
@@ -74,14 +61,14 @@ export function Footer() {
   )
 }
 
-/** Barra fixa de conversão no celular, aparece depois do hero. */
+/** Barra fixa de compra no celular, aparece depois do hero e some na seção de pré-venda. */
 export function MobileCta() {
   const [show, setShow] = useState(false)
   useEffect(() => {
     const onScroll = () => {
-      const beta = document.getElementById('beta')?.getBoundingClientRect()
-      const onBeta = beta ? beta.top < window.innerHeight && beta.bottom > 0 : false
-      setShow(window.scrollY > window.innerHeight * 0.8 && !onBeta)
+      const pv = document.getElementById('pre-venda')?.getBoundingClientRect()
+      const naOferta = pv ? pv.top < window.innerHeight && pv.bottom > 0 : false
+      setShow(window.scrollY > window.innerHeight * 0.8 && !naOferta)
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
@@ -91,10 +78,10 @@ export function MobileCta() {
       {show && (
         <motion.div className="mcta" initial={{ y: 80 }} animate={{ y: 0 }} exit={{ y: 80 }} transition={{ duration: 0.25 }}>
           <div>
-            <b>PES 2027 Revolution</b>
-            <span>{site.version} gratuito</span>
+            <b>{site.edition}</b>
+            <span>{site.presale ? 'Pré-venda' : 'Disponível'} · {site.price}</span>
           </div>
-          <button type="button" className="btn btn--volt btn--sm" onClick={baixarBeta}><Download size={15} aria-hidden="true" /> Baixar</button>
+          <button type="button" className="btn btn--vio btn--sm" onClick={() => void comprar()}><ShoppingCart size={15} aria-hidden="true" /> Garantir</button>
         </motion.div>
       )}
     </AnimatePresence>

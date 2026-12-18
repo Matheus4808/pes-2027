@@ -39,7 +39,6 @@ jobs:
         env:
           # domínio próprio (CNAME) -> troque por '/'
           BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_BETA_URL: ${{ vars.VITE_BETA_URL }}
           VITE_CHECKOUT_URL: ${{ vars.VITE_CHECKOUT_URL }}
           VITE_PRICE: ${{ vars.VITE_PRICE }}
           VITE_PRICE_FROM: ${{ vars.VITE_PRICE_FROM }}
@@ -51,6 +50,7 @@ jobs:
           VITE_TIKTOK_URL: ${{ vars.VITE_TIKTOK_URL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
       # SPA no Pages: rota desconhecida cai no index
       - run: cp dist/index.html dist/404.html

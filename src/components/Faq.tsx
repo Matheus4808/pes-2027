@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Plus } from 'lucide-react'
 import { faq } from '../data/patch'
 import { SectionTitle } from './ui'
-import { scrollToId } from '../lib/nav'
 
 export function Faq() {
   const [open, setOpen] = useState(0)
@@ -11,10 +10,9 @@ export function Faq() {
     <section id="faq" className="section faq">
       <div className="container faq__grid">
         <div>
-          <SectionTitle kicker="Perguntas frequentes" lead="Não achou sua dúvida? Fale com a equipe pelo formulário logo abaixo.">
-            Antes de <i>entrar em campo.</i>
+          <SectionTitle kicker="Perguntas frequentes" lead="O que mais perguntam antes de garantir a Edição Revolution.">
+            Antes de <i>garantir o seu.</i>
           </SectionTitle>
-          <button type="button" className="btn btn--ghost" onClick={() => scrollToId('lista')}>Falar com a equipe</button>
         </div>
         <div className="faq__list">
           {faq.map((f, i) => {

@@ -1,97 +1,51 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Download, Play } from 'lucide-react'
-import heroBg from '../assets/img/hero-bg.webp'
-import menuPrincipal from '../assets/img/menu-principal.webp'
-import escolhaClube from '../assets/img/escolha-clube.webp'
-import classSerieA from '../assets/img/class-serie-a.webp'
-import aovivo from '../assets/img/aovivo-70min.webp'
-import { baixarBeta, scrollToId } from '../lib/nav'
+import { motion } from 'framer-motion'
+import { ArrowRight, Lock, ShoppingCart } from 'lucide-react'
+import menuClaro from '../assets/img/tema-menu-claro.webp'
+import { comprar, scrollToId } from '../lib/nav'
 import { site } from '../config/site'
-import { competitions } from '../data/competitions'
-
-const slides = [
-  { src: menuPrincipal, label: 'Menu principal' },
-  { src: escolhaClube, label: 'Escolha seu clube' },
-  { src: classSerieA, label: 'Classificação' },
-  { src: aovivo, label: 'Rodada ao Vivo' },
-]
 
 const ease = [0.22, 1, 0.36, 1] as const
 
 export function Hero() {
-  const [i, setI] = useState(0)
-  useEffect(() => {
-    const t = window.setInterval(() => setI((v) => (v + 1) % slides.length), 4200)
-    return () => window.clearInterval(t)
-  }, [])
-
-  const ticker = competitions.filter((c) => c.hot).map((c) => c.name)
-
   return (
     <section id="inicio" className="hero">
-      <img className="hero__bg" src={heroBg} alt="" aria-hidden="true" fetchPriority="high" />
-      <div className="hero__shade" aria-hidden="true" />
+      <div className="hero__arco" aria-hidden="true"><i /><i /><i /></div>
 
-      <div className="hero__inner">
+      <div className="container hero__inner">
         <div className="hero__copy">
-          <motion.p className="hero__badge" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }}>
-            <i aria-hidden="true" /> {site.version} · Patch brasileiro para PES 2021
+          <motion.p className="hero__selo" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }}>
+            <span>{site.presale ? 'Pré-venda aberta' : 'Venda liberada'}</span> {site.edition} · PES 2021 no PC
           </motion.p>
-          <motion.h1 initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.08, ease }}>
-            <span className="hero__pes">PES 2027</span>
-            <span className="hero__bar" aria-hidden="true" />
-            <span className="hero__rev">REVOLUTION</span>
+          <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.06, ease }}>
+            Não é um patch.<br />É o futebol <em>de verdade.</em>
           </motion.h1>
-          <motion.p className="hero__lead" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.18, ease }}>
-            O futebol brasileiro <strong>da Série A à Série D</strong>, 13 estaduais, Sub-20 e Copinha — dentro de um jogo com
-            interface nova, rodada ao vivo e tabelas com a cara de cada competição.
+          <motion.p className="hero__lead" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.14, ease }}>
+            Uma carreira que você nunca jogou: contrato com o presidente, torcida que cobra, coletiva depois do jogo, mercado com
+            regras reais e o Brasil inteiro da Série A aos estaduais. <strong>16 módulos que só existem aqui.</strong>
           </motion.p>
-          <motion.div className="hero__ctas" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.28, ease }}>
-            <button type="button" className="btn btn--volt btn--lg" onClick={baixarBeta}>
-              <Download size={18} aria-hidden="true" /> Baixar o BETA grátis
-            </button>
-            <button type="button" className="btn btn--ghost btn--lg" onClick={() => scrollToId('por-dentro')}>
-              <Play size={16} aria-hidden="true" /> Ver o jogo por dentro
-            </button>
+
+          <motion.div className="hero__compra" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.22, ease }}>
+            <div className="preco">
+              {site.priceFrom && <s>{site.priceFrom}</s>}
+              <b>{site.price}</b>
+              <span>pagamento único</span>
+            </div>
+            <div className="hero__ctas">
+              <button type="button" className="btn btn--vio btn--lg" onClick={() => void comprar()}>
+                <ShoppingCart size={18} aria-hidden="true" /> {site.presale ? 'Garantir na pré-venda' : 'Comprar agora'}
+              </button>
+              <button type="button" className="btn btn--ghost btn--lg" onClick={() => scrollToId('exclusivo')}>
+                O que vem no patch <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="hero__seguro"><Lock size={13} aria-hidden="true" /> Pix ou cartão pelo ASAAS · licença para 1 PC</p>
           </motion.div>
-          <motion.ul className="hero__proof" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}>
-            <li><b>4</b> divisões nacionais</li>
-            <li><b>13</b> estaduais</li>
-            <li><b>128</b> clubes na Copinha</li>
-          </motion.ul>
         </div>
 
-        <motion.div className="hero__screen" initial={{ opacity: 0, x: 40, rotateY: -14 }} animate={{ opacity: 1, x: 0, rotateY: -8 }} transition={{ duration: 1, delay: 0.2, ease }}>
-          <div className="screen">
-            <div className="screen__glass">
-              <AnimatePresence mode="sync">
-                <motion.img key={slides[i].src} src={slides[i].src} alt={`Print do jogo: ${slides[i].label}`} initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.8 }} />
-              </AnimatePresence>
-            </div>
-            <div className="screen__bar">
-              <span>{slides[i].label}</span>
-              <div className="screen__dots">
-                {slides.map((s, k) => (
-                  <button key={s.label} type="button" className={k === i ? 'is-on' : ''} onClick={() => setI(k)} aria-label={`Mostrar ${s.label}`} />
-                ))}
-              </div>
-            </div>
-          </div>
-          <p className="hero__screen-note">Imagens reais do jogo · 1920×1080</p>
-        </motion.div>
-      </div>
-
-      <button type="button" className="hero__scroll" onClick={() => scrollToId('numeros')} aria-label="Rolar para baixo">
-        <ArrowRight size={16} aria-hidden="true" />
-      </button>
-
-      <div className="ticker" aria-hidden="true">
-        <div className="ticker__track">
-          {[...ticker, ...ticker].map((t, k) => (
-            <span key={k}>{t}</span>
-          ))}
-        </div>
+        <motion.figure className="hero__tela" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.9, delay: 0.15, ease }}>
+          <img src={menuClaro} alt="Menu principal do PES 2027 Revolution no tema claro, com Entre em Campo, Master League, Crie sua Lenda, Replays e Ajustes" width={1600} height={900} fetchPriority="high" />
+          <figcaption>Menu principal · imagem real do jogo</figcaption>
+        </motion.figure>
       </div>
     </section>
   )

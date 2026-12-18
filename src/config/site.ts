@@ -9,21 +9,20 @@ const env = import.meta.env
 
 export const site = {
   name: 'PES 2027 Revolution',
-  version: 'BETA 1',
+  edition: 'Edição Revolution',
 
-  /** Link do launcher do BETA (o patch é baixado pelo próprio launcher). Vazio = botão vira "Avisar quando sair". */
-  betaUrl: env.VITE_BETA_URL ?? '',
-  /** Tamanho do patch baixado pelo launcher (3 volumes .7z no R2). */
-  betaSize: '≈ 5,5 GB',
-  /** Tamanho do launcher (o arquivo que o site baixa). */
-  launcherSize: '3 MB',
-
-  /** Link do checkout (ASAAS, Mercado Pago, Hotmart...). Vazio = botão vira "Entrar na pré-venda". */
-  checkoutUrl: env.VITE_CHECKOUT_URL ?? '',
+  /**
+   * Fase de venda. true = pré-venda (selo, textos e roadmap de pré-venda).
+   * Quando a venda for liberada, troque para false: os textos passam a falar em "venda liberada".
+   * A compra é sempre na área do cliente (login + cobrança ASAAS via Edge Function).
+   */
+  presale: true,
+  /** Tamanho do patch baixado pelo launcher depois da compra. */
+  patchSize: '≈ 5,5 GB',
   /** Preço exibido, ex.: 'R$ 49,90'. Vazio = "Preço a anunciar". */
-  price: env.VITE_PRICE ?? '',
+  price: env.VITE_PRICE || 'R$ 99,90',
   /** Preço "de", ex.: 'R$ 79,90' (opcional, aparece riscado). */
-  priceFrom: env.VITE_PRICE_FROM ?? '',
+  priceFrom: env.VITE_PRICE_FROM || 'R$ 119,90',
 
   /**
    * Endpoint que recebe o formulário de lista/contato (POST JSON).

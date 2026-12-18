@@ -1,0 +1,102 @@
+// POST /functions/v1/criar-cobranca   (exige usuário logado: Authorization: Bearer <jwt>)
+// Corpo: { nome, cpfCnpj, forma: 'PIX' | 'CREDIT_CARD' }
+// Cria (ou reaproveita) o cliente no ASAAS e uma cobrança de pré-venda.
+// - O VALOR vem do servidor (PRECO_CENTAVOS), nunca do navegador.
+// - Nome e CPF vão direto para o ASAAS (exigidos para emitir a cobrança) e NÃO são gravados no nosso banco.
+// - Pix e cartão são pagos na fatura hospedada do ASAAS: nenhum dado de cartão passa pelo site.
+import { admin, asaas, corsDe, cpfCnpjValido, dataBR, env, falha, json, lerJson } from '../_shared/comum.ts'
+
+type Corpo = { nome?: unknown; cpfCnpj?: unknown; forma?: unknown }
+const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
+
+Deno.serve(async (req) => {
+  const cors = corsDe(req)
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+  if (req.method !== 'POST') return falha('Método não permitido.', 405, cors)
+  if (!cors['Access-Control-Allow-Origin']) return falha('Origem não permitida.', 403, cors)
+
+  try {
+    // ---------------------------------------------------------- quem está pedindo
+    const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const { data: u, error: eu } = await admin().auth.getUser(jwt)
+    if (eu || !u?.user) return falha('Faça login de novo.', 401, cors)
+    const user = u.user
+    if (!user.email_confirmed_at) return falha('Confirme seu e-mail antes de comprar.', 403, cors)
+
+    // ---------------------------------------------------------- entrada
+    const b = await lerJson<Corpo>(req)
+    const nome = typeof b?.nome === 'string' ? b.nome.trim().replace(/\s+/g, ' ') : ''
+    const doc = typeof b?.cpfCnpj === 'string' ? b.cpfCnpj.replace(/\D/g, '') : ''
+    const forma = b?.forma === 'CREDIT_CARD' ? 'CREDIT_CARD' : b?.forma === 'PIX' ? 'PIX' : ''
+    if (nome.length < 3 || nome.length > 120 || !/^[\p{L}][\p{L} .'-]+$/u.test(nome)) return falha('Informe seu nome completo.', 400, cors)
+    if (!cpfCnpjValido(doc)) return falha('CPF ou CNPJ inválido.', 400, cors)
+    if (!forma) return falha('Escolha Pix ou cartão.', 400, cors)
+
+    const db = admin()
+
+    // ---------------------------------------------------------- já comprou?
+    const { data: lic } = await db.from('licencas').select('id').eq('user_id', user.id).eq('status', 'ativa').limit(1)
+    if (lic?.length) return falha('Você já tem uma licença ativa. Veja na sua área.', 409, cors)
+
+    // ---------------------------------------------------------- cobrança pendente da mesma forma e ainda válida: reaproveita
+    const { data: pend } = await db.from('pedidos').select('id, forma, invoice_url, expira_em')
+      .eq('user_id', user.id).eq('status', 'pendente').order('criado_em', { ascending: false }).limit(1)
+    const p0 = pend?.[0]
+    if (p0?.invoice_url && p0.forma === forma && p0.expira_em && Date.parse(p0.expira_em) > Date.now()) {
+      return json({ invoiceUrl: p0.invoice_url, reaproveitada: true }, 200, cors)
+    }
+
+    // ---------------------------------------------------------- anti-abuso: 5 cobranças/dia por conta
+    const { count } = await db.from('pedidos').select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id).gte('criado_em', new Date(Date.now() - 86_400_000).toISOString())
+    if ((count ?? 0) >= 5) return falha('Muitas tentativas hoje. Tente amanhã ou fale com o suporte.', 429, cors)
+
+    // ---------------------------------------------------------- cliente no ASAAS (guardamos só o id cus_...)
+    const { data: cli } = await db.from('clientes_asaas').select('asaas_customer_id').eq('user_id', user.id).maybeSingle()
+    let customerId = cli?.asaas_customer_id as string | undefined
+    if (customerId) {
+      // atualiza nome/CPF no ASAAS (o dado fica lá, não aqui)
+      await asaas(`/customers/${customerId}`, { method: 'PUT', body: JSON.stringify({ name: nome, cpfCnpj: doc }) })
+    } else {
+      const c = await asaas('/customers', {
+        method: 'POST',
+        body: JSON.stringify({ name: nome, cpfCnpj: doc, email: user.email, externalReference: user.id, notificationDisabled: false }),
+      })
+      customerId = String(c.id)
+      const { error: ec } = await db.from('clientes_asaas').insert({ user_id: user.id, asaas_customer_id: customerId })
+      if (ec && ec.code !== '23505') throw ec
+    }
+
+    // ---------------------------------------------------------- pedido + cobrança
+    if (p0) await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', p0.id)
+    const centavos = Number(env('PRECO_CENTAVOS', '9990'))
+    const vence = dataBR(1)
+    const { data: ped, error: ep } = await db.from('pedidos')
+      .insert({ user_id: user.id, valor_centavos: centavos, forma, expira_em: `${vence}T23:59:59-03:00` }).select('id').single()
+    if (ep || !ped) throw ep ?? new Error('pedido')
+
+    const pagamento: Record<string, unknown> = {
+      customer: customerId,
+      billingType: forma, // só Pix ou cartão (sem boleto)
+      value: centavos / 100,
+      dueDate: vence,
+      description: 'PES 2027 Revolution — Edição Revolution, pré-venda (licença para 1 PC)',
+      externalReference: ped.id,
+    }
+    const sucesso = Deno.env.get('ASAAS_SUCCESS_URL') // só funciona se o domínio estiver cadastrado no ASAAS
+    if (sucesso) pagamento.callback = { successUrl: sucesso, autoRedirect: true }
+
+    const p = await asaas('/payments', { method: 'POST', body: JSON.stringify(pagamento) })
+    const invoiceUrl = String(p.invoiceUrl ?? '')
+    if (!FATURA_RE.test(invoiceUrl)) throw new Error('invoiceUrl inesperada')
+
+    await db.from('pedidos').update({
+      asaas_payment_id: String(p.id), invoice_url: invoiceUrl, atualizado_em: new Date().toISOString(),
+    }).eq('id', ped.id)
+
+    return json({ invoiceUrl }, 200, cors)
+  } catch (e) {
+    console.error('criar-cobranca', e instanceof Error ? e.message : e)
+    return falha('Não foi possível gerar a cobrança agora. Tente de novo em alguns minutos.', 502, cors)
+  }
+})

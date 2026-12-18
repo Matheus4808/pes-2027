@@ -1,21 +1,19 @@
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 
-/** Marca do patch: PES 2027 / filete / R E V O L U T I O N (igual à tela de título do jogo). */
-export function Logo({ size = 'md', onClick }: { size?: 'sm' | 'md' | 'lg'; onClick?: () => void }) {
+/** Marca do patch: PES 2027 / REVOLUTION (igual ao canto do menu principal no jogo). */
+export function Logo({ size = 'md', onClick, claro = false }: { size?: 'sm' | 'md' | 'lg'; onClick?: () => void; claro?: boolean }) {
+  const cls = `logo logo--${size}${claro ? ' logo--claro' : ''}`
   const inner = (
     <>
       <span className="logo__pes">PES 2027</span>
-      <span className="logo__bar" aria-hidden="true" />
       <span className="logo__rev">REVOLUTION</span>
     </>
   )
   return onClick ? (
-    <button type="button" className={`logo logo--${size}`} onClick={onClick} aria-label="PES 2027 Revolution — voltar ao início">
-      {inner}
-    </button>
+    <button type="button" className={cls} onClick={onClick} aria-label="PES 2027 Revolution — voltar ao início">{inner}</button>
   ) : (
-    <span className={`logo logo--${size}`} aria-label="PES 2027 Revolution">{inner}</span>
+    <span className={cls} aria-label="PES 2027 Revolution">{inner}</span>
   )
 }
 
@@ -32,13 +30,18 @@ export function SectionTitle({ kicker, children, lead, center = false }: { kicke
 export function Reveal({ children, className, delay = 0, as = 'div' }: { children: ReactNode; className?: string; delay?: number; as?: 'div' | 'li' | 'article' }) {
   const M = motion[as]
   return (
-    <M className={className} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.6, delay, ease: [0.22, 1, 0.36, 1] }}>
+    <M className={className} initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}>
       {children}
     </M>
   )
 }
 
-export function StatusPill({ status }: { status: string }) {
-  const live = status === 'NA BETA' || status === 'AGORA'
-  return <span className={`pill${live ? ' pill--live' : ''}`}>{live && <i aria-hidden="true" />}{status}</span>
+/** Moldura de print do jogo (cantos e barra no estilo dos cards do menu). */
+export function Print({ src, alt, legenda, prioridade = false }: { src: string; alt: string; legenda?: string; prioridade?: boolean }) {
+  return (
+    <figure className="print">
+      <img src={src} alt={alt} width={1600} height={900} loading={prioridade ? 'eager' : 'lazy'} decoding="async" {...(prioridade ? { fetchPriority: 'high' as const } : {})} />
+      {legenda && <figcaption>{legenda}</figcaption>}
+    </figure>
+  )
 }

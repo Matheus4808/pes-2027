@@ -1,26 +1,20 @@
-import { site } from '../config/site'
+import { supabase } from './supabase'
+import { irPara } from './rota'
 
 export const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
-// Botões "Baixar BETA": com link configurado baixa o launcher direto; sem link, leva à seção do BETA.
-export const baixarBeta = () => {
-  if (!site.betaUrl) return scrollToId('beta')
-  const a = document.createElement('a')
-  a.href = site.betaUrl
-  a.download = ''
-  a.rel = 'noopener'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
+/** Botões de compra: logado vai para a área do cliente (onde paga), senão para o login/cadastro. */
+export const comprar = async () => {
+  const { data } = await supabase.auth.getSession()
+  irPara(data.session ? '/conta' : '/entrar')
 }
 
 export const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export const navItems: [label: string, id: string][] = [
-  ['Por dentro', 'por-dentro'],
+  ['Exclusivo', 'exclusivo'],
+  ['Realismo', 'realismo'],
   ['Brasil', 'brasil'],
-  ['Competições', 'competicoes'],
-  ['Recursos', 'recursos'],
-  ['Edições', 'edicoes'],
+  ['Pré-venda', 'pre-venda'],
   ['FAQ', 'faq'],
 ]

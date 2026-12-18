@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Menu, X, Download } from 'lucide-react'
+import { Menu, X, UserRound, ShoppingCart } from 'lucide-react'
 import { Logo } from './ui'
-import { baixarBeta, navItems, scrollToId } from '../lib/nav'
+import { comprar, navItems, scrollToId } from '../lib/nav'
 import { site } from '../config/site'
+import { irPara } from '../lib/rota'
+import { useSessao } from '../lib/supabase'
 
 export function Header() {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [active, setActive] = useState('')
+  const sessao = useSessao()
+  const conta = () => { setOpen(false); irPara(sessao ? '/conta' : '/entrar') }
+  const garantir = () => { setOpen(false); void comprar() }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -48,9 +53,11 @@ export function Header() {
         ))}
       </nav>
       <div className="header__actions">
-        <span className="header__version">{site.version}</span>
-        <button type="button" className="btn btn--volt btn--sm" onClick={() => { setOpen(false); baixarBeta() }}>
-          <Download size={15} aria-hidden="true" /> Baixar BETA
+        <button type="button" className="btn btn--ghost btn--sm" onClick={conta}>
+          <UserRound size={15} aria-hidden="true" /> {sessao ? 'Minha conta' : 'Entrar'}
+        </button>
+        <button type="button" className="btn btn--volt btn--sm" onClick={garantir}>
+          <ShoppingCart size={15} aria-hidden="true" /> {site.presale ? 'Pré-venda' : 'Comprar'} {site.price}
         </button>
       </div>
       <button type="button" className="hamburger" onClick={() => setOpen(!open)} aria-label={open ? 'Fechar menu' : 'Abrir menu'} aria-expanded={open}>
@@ -65,8 +72,11 @@ export function Header() {
                 {label}
               </button>
             ))}
-            <button type="button" className="btn btn--volt" onClick={() => { setOpen(false); baixarBeta() }}>
-              <Download size={16} aria-hidden="true" /> Baixar BETA
+            <button type="button" className="btn btn--ghost" onClick={conta}>
+              <UserRound size={16} aria-hidden="true" /> {sessao ? 'Minha conta' : 'Entrar / Criar conta'}
+            </button>
+            <button type="button" className="btn btn--vio" onClick={garantir}>
+              <ShoppingCart size={16} aria-hidden="true" /> Garantir por {site.price}
             </button>
           </motion.div>
         )}

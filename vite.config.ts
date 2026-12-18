@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 // Nomes que NUNCA podem virar VITE_* (tudo que é VITE_ vai para o JavaScript público do site).
 const PROIBIDO = /(SECRET|PRIVATE|PASSWORD|PASSWD|SENHA|SERVICE_ROLE|ACCESS_KEY|TOKEN|CREDENTIAL|R2_|AWS_|STRIPE_SK|SK_LIVE)/i
@@ -19,10 +19,37 @@ export default defineConfig(({ mode }) => {
       throw new Error(`[segurança] ${nome} parece um segredo e iria para o JavaScript público. Tire o prefixo VITE_ ou remova o valor.`)
     }
   }
+  // Content-Security-Policy (o GitHub Pages não deixa mandar cabeçalhos, então vai como <meta>).
+  // Só no build: o modo dev do Vite usa scripts inline. Bloqueia script de terceiros (XSS), iframe
+  // estranho, envio de formulário para fora e conexão com qualquer host que não seja o Supabase.
+  const supa = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "media-src 'self'",
+    `connect-src 'self'${supa ? ` ${supa} ${supa.replace(/^https/, 'wss')}` : ''} https://challenges.cloudflare.com`,
+    'frame-src https://challenges.cloudflare.com',
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    'upgrade-insecure-requests',
+  ].join('; ')
+  const seguranca: Plugin = {
+    name: 'cabecalhos-de-seguranca',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { name: 'referrer', content: 'strict-origin-when-cross-origin' }, injectTo: 'head-prepend' },
+    ],
+  }
   return {
     // GitHub Pages de projeto serve em /<repositorio>/. O workflow passa BASE_PATH; local fica '/'.
     base: process.env.BASE_PATH || '/',
-    plugins: [react()],
+    plugins: [react(), seguranca],
     build: { sourcemap: false },
   }
 })
