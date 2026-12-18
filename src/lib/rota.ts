@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 // Roteador mínimo (sem dependência): o site é uma SPA no GitHub Pages em /<repo>/.
-// O 404.html (cópia do index) faz /pes-2027/conta abrir o app; aqui só lemos o caminho.
+// O 404.html (cópia do index) faz /conta abrir o app; aqui só lemos o caminho.
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 export type Rota = '/' | '/entrar' | '/conta' | '/nova-senha'

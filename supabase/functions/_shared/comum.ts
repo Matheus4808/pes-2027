@@ -20,7 +20,7 @@ export const admin = (): SupabaseClient => {
 }
 
 // ------------------------------------------------------------------ CORS (só as origens do site)
-const origens = () => env('SITE_ORIGINS', 'https://matheus4808.github.io').split(',').map((s) => s.trim()).filter(Boolean)
+const origens = () => env('SITE_ORIGINS', 'https://pes2027.online').split(',').map((s) => s.trim()).filter(Boolean)
 
 export const corsDe = (req: Request): Record<string, string> => {
   const origem = req.headers.get('origin') ?? ''
