@@ -28,7 +28,7 @@ export function Hero() {
             <div className="preco">
               {site.priceFrom && <s>{site.priceFrom}</s>}
               <b>{site.price}</b>
-              <span>pagamento único</span>
+              <span>pagamento único · <span className="preco__mensal">atualizações todo mês</span></span>
             </div>
             <div className="hero__ctas">
               <button type="button" className="btn btn--vio btn--lg" onClick={() => void comprar()}>

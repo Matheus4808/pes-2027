@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Clock, Copy, CreditCard, QrCode, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, LogOut, MonitorCheck, MonitorX, RefreshCw, ShoppingCart } from 'lucide-react'
+import { BadgePercent, Check, Clock, Copy, CreditCard, Gift, QrCode, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, LogOut, MonitorCheck, MonitorX, RefreshCw, Share2, ShoppingCart, Users, Wallet } from 'lucide-react'
 import { chamarFuncao, supabase, useSessao } from '../lib/supabase'
 import { irPara, urlAbsoluta } from '../lib/rota'
 import { site } from '../config/site'
+import { conviteGuardado, linkConvite, normalizarConvite } from '../lib/convite'
 import { Aviso, LayoutConta } from './Layout'
 
 type Licenca = { id: string; serial: string; status: 'ativa' | 'revogada'; ativada: boolean; ativada_em: string | null; criado_em: string }
-type Pedido = { id: string; status: string; forma: 'PIX' | 'CREDIT_CARD'; valor_centavos: number; invoice_url: string | null; expira_em: string | null; criado_em: string; pago_em: string | null }
+type Pedido = { id: string; status: string; forma: 'PIX' | 'CREDIT_CARD'; valor_centavos: number; desconto_centavos: number; cupom: string | null; invoice_url: string | null; expira_em: string | null; criado_em: string; pago_em: string | null }
 type Arquivo = { id: string; nome: string; versao: string | null; tamanho: string | null; url: string }
 
 const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
@@ -36,7 +37,7 @@ export function Conta() {
   const carregar = useCallback(async () => {
     const [l, p, a] = await Promise.all([
       supabase.from('licencas').select('id, serial, status, ativada, ativada_em, criado_em').order('criado_em', { ascending: false }),
-      supabase.from('pedidos').select('id, status, forma, valor_centavos, invoice_url, expira_em, criado_em, pago_em').order('criado_em', { ascending: false }).limit(1),
+      supabase.from('pedidos').select('id, status, forma, valor_centavos, desconto_centavos, cupom, invoice_url, expira_em, criado_em, pago_em').order('criado_em', { ascending: false }).limit(1),
       supabase.from('downloads').select('id, nome, versao, tamanho, url').order('ordem'),
     ])
     if (l.error || p.error) setErro('Não foi possível carregar seus dados. Atualize a página.')
@@ -84,7 +85,8 @@ export function Conta() {
         <Aviso tipo="erro">Sua licença foi revogada (estorno ou contestação do pagamento). Fale com o suporte se isso for um engano.</Aviso>
       )}
       {carregado && pendente && pedido && <Pendente pedido={pedido} onAtualizar={carregar} onTrocar={() => setTrocar(true)} />}
-      {carregado && !ativa && !pendente && <Comprar onCriada={carregar} />}
+      {carregado && !ativa && !pendente && <Comprar onCriada={carregar} conviteConta={(sessao.user.user_metadata?.convite as string | undefined) ?? ''} />}
+      {carregado && <Indicacoes />}
 
       <Seguranca email={sessao.user.email ?? ''} />
     </LayoutConta>
@@ -150,6 +152,7 @@ function Pendente({ pedido, onAtualizar, onTrocar }: { pedido: Pedido; onAtualiz
     <section className="conta-card conta-card--destaque">
       <p className="ed__tag"><Clock size={14} aria-hidden="true" /> Pagamento em aberto · {pix ? 'Pix' : 'Cartão'}</p>
       <h2 className="conta-h2">Pedido de {reais(pedido.valor_centavos)} criado em {dataBR(pedido.criado_em)}</h2>
+      {pedido.cupom && pedido.desconto_centavos > 0 && <p className="conta-nota"><BadgePercent size={14} aria-hidden="true" /> Cupom <b>{pedido.cupom}</b> aplicado: {reais(pedido.desconto_centavos)} de desconto.</p>}
       <p className="conta-nota">{pix ? 'O Pix é confirmado em segundos depois de pago.' : 'O cartão é confirmado na hora.'} Esta página se atualiza sozinha: assim que o pagamento cair, sua série e o launcher aparecem aqui.</p>
       <div className="conta-acoes">
         {url && <a className="btn btn--volt btn--lg" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={17} aria-hidden="true" /> {pix ? 'Abrir o Pix' : 'Pagar com cartão'}</a>}
@@ -160,19 +163,41 @@ function Pendente({ pedido, onAtualizar, onTrocar }: { pedido: Pedido; onAtualiz
   )
 }
 
-function Comprar({ onCriada }: { onCriada: () => void }) {
+type Simulacao = { bruto: number; desconto: number; total: number; percentual: number; cupom: string | null; convite: string | null }
+
+function Comprar({ onCriada, conviteConta }: { onCriada: () => void; conviteConta: string }) {
   const [nome, setNome] = useState('')
   const [doc, setDoc] = useState('')
   const [enviando, setEnviando] = useState<'' | 'PIX' | 'CREDIT_CARD'>('')
   const [erro, setErro] = useState('')
+  const [cupom, setCupom] = useState('')
+  // convite: o do link (guardado no navegador) ou o que ficou na conta no cadastro
+  const [convite, setConvite] = useState(() => conviteGuardado() || normalizarConvite(conviteConta))
+  const [sim, setSim] = useState<Simulacao | null>(null)
+  const [conferindo, setConferindo] = useState(false)
+  const [erroCodigo, setErroCodigo] = useState('')
+
+  const conferir = async (cp = cupom, cv = convite) => {
+    setErroCodigo('')
+    if (!cp.trim() && !cv.trim()) { setSim(null); return true }
+    setConferindo(true)
+    const r = await chamarFuncao<Simulacao>('criar-cobranca', { simular: true, cupom: cp.trim(), convite: cv.trim() })
+    setConferindo(false)
+    if (!r.ok) { setSim(null); setErroCodigo(r.dados.erro ?? 'Não foi possível conferir o código.'); return false }
+    setSim(r.dados)
+    return true
+  }
+  // convite que veio pelo link: confere uma vez ao abrir
+  useEffect(() => { if (convite) void conferir('', convite) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pagar = async (forma: 'PIX' | 'CREDIT_CARD') => {
     setErro('')
     const d = doc.replace(/\D/g, '')
     if (nome.trim().length < 3) { setErro('Informe seu nome completo.'); return }
     if (d.length !== 11 && d.length !== 14) { setErro('Informe um CPF ou CNPJ válido.'); return }
+    if (!(await conferir())) return
     setEnviando(forma)
-    const r = await chamarFuncao<{ invoiceUrl?: string }>('criar-cobranca', { nome: nome.trim(), cpfCnpj: d, forma })
+    const r = await chamarFuncao<{ invoiceUrl?: string }>('criar-cobranca', { nome: nome.trim(), cpfCnpj: d, forma, cupom: cupom.trim(), convite: convite.trim() })
     const url = r.dados.invoiceUrl ?? ''
     if (!r.ok || !FATURA_RE.test(url)) { setEnviando(''); setErro(r.dados.erro ?? 'Não foi possível gerar a cobrança agora.'); onCriada(); return }
     setDoc('') // o CPF não fica nem na tela depois de enviado
@@ -185,11 +210,13 @@ function Comprar({ onCriada }: { onCriada: () => void }) {
       <article className="conta-card conta-card--destaque">
         <p className="ed__tag"><ShoppingCart size={14} aria-hidden="true" /> Pré-venda — Edição Revolution</p>
         <p className="ed__price">
-          {site.priceFrom && <s>{site.priceFrom}</s>}
-          <b>{site.price}</b>
+          {sim && sim.desconto > 0 ? <s>{reais(sim.bruto)}</s> : site.priceFrom && <s>{site.priceFrom}</s>}
+          <b>{sim ? reais(sim.total) : site.price}</b>
           <span>pagamento único · licença para 1 PC</span>
         </p>
+        {sim && sim.desconto > 0 && <p className="conta-desconto"><BadgePercent size={15} aria-hidden="true" /> Cupom {sim.cupom}: −{sim.percentual}% ({reais(sim.desconto)})</p>}
         <ul className="checks">
+          <li><Check size={16} aria-hidden="true" />Atualizações todos os meses incluídas, sem pagar de novo</li>
           <li><Check size={16} aria-hidden="true" />Número de série liberado aqui assim que o pagamento for confirmado</li>
           <li><Check size={16} aria-hidden="true" />Launcher com instalação, atualização e desinstalação</li>
           <li><Check size={16} aria-hidden="true" />Pix ou cartão de crédito na página segura do ASAAS</li>
@@ -205,6 +232,27 @@ function Comprar({ onCriada }: { onCriada: () => void }) {
           <span>CPF ou CNPJ <em>(exigido pelo ASAAS para emitir a cobrança)</em></span>
           <input value={doc} onChange={(e) => setDoc(mascaraDoc(e.target.value))} inputMode="numeric" autoComplete="off" maxLength={18} />
         </label>
+        <div className="codigos form__wide">
+          <label>
+            <span>Cupom de desconto <em>(opcional)</em></span>
+            <div className="codigo">
+              <input value={cupom} onChange={(e) => { setCupom(e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 20)); setSim(null) }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void conferir() } }}
+                autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={20} placeholder="Código" />
+              <button type="button" className="btn btn--ghost btn--sm" disabled={conferindo || !cupom.trim()} onClick={() => void conferir()}>
+                {conferindo ? 'Conferindo…' : 'Aplicar'}
+              </button>
+            </div>
+          </label>
+          <label>
+            <span>Código de convite <em>(de quem te indicou)</em></span>
+            <input value={convite} onChange={(e) => { setConvite(normalizarConvite(e.target.value)); setSim(null) }}
+              onBlur={() => { if (convite.length === 6 || cupom) void conferir() }}
+              autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={6} placeholder="6 letras e números" />
+          </label>
+          {sim?.convite && !erroCodigo && <p className="conta-nota"><Check size={13} aria-hidden="true" /> Convite <b>{sim.convite}</b> confirmado.</p>}
+          {erroCodigo && <Aviso tipo="erro">{erroCodigo}</Aviso>}
+        </div>
         {erro && <div className="form__wide"><Aviso tipo="erro">{erro}</Aviso></div>}
         <div className="pagar form__wide">
           <button type="submit" className="btn btn--volt btn--lg" disabled={!!enviando}>
@@ -216,6 +264,160 @@ function Comprar({ onCriada }: { onCriada: () => void }) {
         </div>
         <p className="conta-nota form__wide"><Lock size={13} aria-hidden="true" /> Você paga na página do ASAAS. Nome e CPF vão direto para o ASAAS e <b>não ficam guardados no nosso site</b>; dados do cartão nunca passam por aqui.</p>
       </form>
+    </section>
+  )
+}
+
+type Comissao = { id: string; valor_centavos: number; percentual: number; status: 'aguardando' | 'cancelada' | 'em_saque' | 'paga'; libera_em: string; criado_em: string }
+type Saque = { id: string; valor_centavos: number; status: 'solicitado' | 'pago' | 'recusado'; criado_em: string; pago_em: string | null }
+
+function Indicacoes() {
+  const [codigo, setCodigo] = useState('')
+  const [comissoes, setComissoes] = useState<Comissao[]>([])
+  const [saques, setSaques] = useState<Saque[]>([])
+  const [copiado, setCopiado] = useState('')
+  const [chave, setChave] = useState('')
+  const [abrirSaque, setAbrirSaque] = useState(false)
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  const carregar = useCallback(async () => {
+    const [c, m, s] = await Promise.all([
+      supabase.from('convites').select('codigo').maybeSingle(),
+      supabase.from('comissoes').select('id, valor_centavos, percentual, status, libera_em, criado_em').order('criado_em', { ascending: false }).limit(50),
+      supabase.from('saques').select('id, valor_centavos, status, criado_em, pago_em').order('criado_em', { ascending: false }).limit(10),
+    ])
+    setCodigo((c.data as { codigo?: string } | null)?.codigo ?? '')
+    setComissoes((m.data as Comissao[]) ?? [])
+    setSaques((s.data as Saque[]) ?? [])
+  }, [])
+  useEffect(() => { void carregar() }, [carregar])
+
+  if (!codigo) return null
+  const link = linkConvite(codigo)
+  const agora = Date.now()
+  const soma = (f: (c: Comissao) => boolean) => comissoes.filter(f).reduce((t, c) => t + c.valor_centavos, 0)
+  const disponivel = soma((c) => c.status === 'aguardando' && Date.parse(c.libera_em) <= agora)
+  const liberando = soma((c) => c.status === 'aguardando' && Date.parse(c.libera_em) > agora)
+  const recebido = soma((c) => c.status === 'paga')
+  const vendas = comissoes.filter((c) => c.status !== 'cancelada').length
+
+  // extrato por mês (fuso de Brasília): saldo de comissão de cada mês, o atual primeiro
+  const chaveMes = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date(iso))
+  const nomeMes = (chave: string) => {
+    const [a, m] = chave.split('-').map(Number)
+    const n = new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    return n.charAt(0).toUpperCase() + n.slice(1)
+  }
+  const mesAtual = chaveMes(new Date(agora).toISOString())
+  const meses = new Map<string, Comissao[]>()
+  for (const c of comissoes) { const k = chaveMes(c.criado_em); meses.set(k, [...(meses.get(k) ?? []), c]) }
+  const validas = (l: Comissao[]) => l.filter((c) => c.status !== 'cancelada')
+  const doMes = validas(meses.get(mesAtual) ?? [])
+  const saldoMes = doMes.reduce((t, c) => t + c.valor_centavos, 0)
+  const nomeMesAtual = nomeMes(mesAtual).split(' ')[0].toLowerCase()
+  const saqueAberto = saques.some((s) => s.status === 'solicitado')
+
+  const copiar = async (texto: string, qual: string) => {
+    try { await navigator.clipboard.writeText(texto); setCopiado(qual); setTimeout(() => setCopiado(''), 2000) } catch { /* sem permissão */ }
+  }
+  const textoConvite = `Bora jogar o PES 2027 Revolution! Usa meu convite ${codigo} na compra: ${link}`
+  const compartilhar = async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'PES 2027 Revolution', text: textoConvite, url: link }) } catch { /* cancelou */ } }
+    else void copiar(textoConvite, 'texto')
+  }
+  const sacar = async () => {
+    setMsg(null); setEnviando(true)
+    const r = await chamarFuncao<{ valor?: number }>('saque', { chavePix: chave.trim() })
+    setEnviando(false)
+    if (!r.ok) { setMsg({ tipo: 'erro', texto: r.dados.erro ?? 'Não foi possível pedir o saque.' }); return }
+    setChave(''); setAbrirSaque(false)
+    setMsg({ tipo: 'ok', texto: `Saque de ${reais(r.dados.valor ?? 0)} pedido. Assim que o Pix for enviado, ele aparece aqui como pago.` })
+    void carregar()
+  }
+  const rotulo: Record<Comissao['status'], string> = { aguardando: 'liberando', cancelada: 'cancelada (estorno)', em_saque: 'em saque', paga: 'paga' }
+
+  return (
+    <section className="conta-card indica">
+      <div className="indica__topo">
+        <div>
+          <p className="ed__tag"><Gift size={14} aria-hidden="true" /> Indique e ganhe</p>
+          <h2 className="conta-h2">Ganhe 10% de cada compra feita com o seu convite</h2>
+          <p className="conta-nota">Mande o link para os amigos. Quem abrir o link já chega com o seu código no checkout. A comissão entra aqui quando o pagamento é confirmado e fica disponível para saque via Pix 7 dias depois.</p>
+        </div>
+        <div className="indica__codigo">
+          <span>Seu código</span>
+          <code>{codigo}</code>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void copiar(codigo, 'codigo')}>
+            {copiado === 'codigo' ? <><Check size={14} aria-hidden="true" /> Copiado</> : <><Copy size={14} aria-hidden="true" /> Copiar</>}
+          </button>
+        </div>
+      </div>
+
+      <div className="indica__link">
+        <input readOnly value={link} aria-label="Seu link de convite" onFocus={(e) => e.currentTarget.select()} />
+        <button type="button" className="btn btn--vio btn--sm" onClick={() => void copiar(link, 'link')}>
+          {copiado === 'link' ? <><Check size={14} aria-hidden="true" /> Link copiado</> : <><Copy size={14} aria-hidden="true" /> Copiar link</>}
+        </button>
+        <a className="btn btn--ghost btn--sm" href={`https://wa.me/?text=${encodeURIComponent(textoConvite)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => void compartilhar()}>
+          {copiado === 'texto' ? <><Check size={14} aria-hidden="true" /> Texto copiado</> : <><Share2 size={14} aria-hidden="true" /> Compartilhar</>}
+        </button>
+      </div>
+
+      <div className="indica__mes">
+        <div>
+          <span>Comissão de {nomeMesAtual}</span>
+          <b>{reais(saldoMes)}</b>
+        </div>
+        <p>{doMes.length === 1 ? '1 venda indicada' : `${doMes.length} vendas indicadas`} este mês · {vendas} no total</p>
+      </div>
+
+      <dl className="indica__numeros">
+        <div><dt><Users size={14} aria-hidden="true" /> Vendas no total</dt><dd>{vendas}</dd></div>
+        <div><dt><Clock size={14} aria-hidden="true" /> Liberando (7 dias)</dt><dd>{reais(liberando)}</dd></div>
+        <div className="indica__disp"><dt><Wallet size={14} aria-hidden="true" /> Disponível</dt><dd>{reais(disponivel)}</dd></div>
+        <div><dt><Check size={14} aria-hidden="true" /> Já recebido</dt><dd>{reais(recebido)}</dd></div>
+      </dl>
+
+      {saqueAberto && <Aviso>Seu saque de {reais(saques.find((s) => s.status === 'solicitado')!.valor_centavos)} está em andamento. Assim que o Pix for enviado, ele aparece aqui como pago.</Aviso>}
+      {msg && <Aviso tipo={msg.tipo}>{msg.texto}</Aviso>}
+      {!saqueAberto && disponivel > 0 && !abrirSaque && (
+        <button type="button" className="btn btn--volt btn--sm" onClick={() => setAbrirSaque(true)}><Wallet size={15} aria-hidden="true" /> Sacar {reais(disponivel)} via Pix</button>
+      )}
+      {abrirSaque && (
+        <form className="indica__saque" onSubmit={(e) => { e.preventDefault(); void sacar() }} noValidate>
+          <label>
+            <span>Sua chave Pix <em>(CPF, e-mail, celular ou chave aleatória)</em></span>
+            <input value={chave} onChange={(e) => setChave(e.target.value.slice(0, 140))} autoComplete="off" maxLength={140} />
+          </label>
+          <div className="conta-acoes">
+            <button type="submit" className="btn btn--volt btn--sm" disabled={enviando || chave.trim().length < 5}>{enviando ? 'Enviando…' : `Pedir saque de ${reais(disponivel)}`}</button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAbrirSaque(false)}>Cancelar</button>
+          </div>
+          <p className="conta-nota"><Lock size={12} aria-hidden="true" /> A chave fica guardada só até o Pix ser enviado e depois é apagada.</p>
+        </form>
+      )}
+
+      {comissoes.length === 0 && <p className="conta-nota">Nenhuma venda indicada ainda. Mande seu link: cada compra feita com ele rende 10% do valor pago para você.</p>}
+      {[...meses.entries()].map(([mes, lista]) => (
+        <div key={mes} className="indica__bloco">
+          <h3 className="indica__titulo-mes">
+            <span>{nomeMes(mes)}</span>
+            <span>{validas(lista).length} {validas(lista).length === 1 ? 'venda' : 'vendas'} · <b>{reais(validas(lista).reduce((t, c) => t + c.valor_centavos, 0))}</b></span>
+          </h3>
+        <ul className="indica__lista">
+          {lista.map((c) => (
+            <li key={c.id} className={`st-${c.status}`}>
+              <span>{dataBR(c.criado_em)}</span>
+              <span>Venda indicada · {c.percentual}%</span>
+              <b>{reais(c.valor_centavos)}</b>
+              <em>{c.status === 'aguardando' && Date.parse(c.libera_em) <= agora ? 'disponível' : c.status === 'aguardando' ? `libera em ${dataBR(c.libera_em)}` : rotulo[c.status]}</em>
+            </li>
+          ))}
+        </ul>
+        </div>
+      ))}
     </section>
   )
 }

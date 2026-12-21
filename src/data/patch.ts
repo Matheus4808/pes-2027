@@ -99,8 +99,17 @@ export const inclui = [
   'Argentina completa, Mundial de Clubes e Copa Intercontinental',
   'Interface REVOLUTION: menu principal, Master League e telas novas',
   'Launcher que instala, atualiza, faz backup e desinstala',
-  'Número de série para 1 PC e atualizações da temporada',
+  'Atualizações todos os meses pelo launcher, sem pagar de novo',
+  'Número de série para 1 PC',
 ]
+
+// Atualização mensal: o que chega todo mês pelo launcher (compra única)
+export const mensal = [
+  { icone: 'users', titulo: 'Elencos e transferências', texto: 'Contratações, empréstimos e saídas da janela real, mês a mês.' },
+  { icone: 'trophy', titulo: 'Competições e calendário', texto: 'Tabelas, regulamentos e datas acompanhando a temporada.' },
+  { icone: 'sparkles', titulo: 'Módulos e telas novas', texto: 'Recursos novos de carreira, clube e partida entrando no patch.' },
+  { icone: 'wrench', titulo: 'Correções e desempenho', texto: 'Ajustes que chegam sozinhos, sem reinstalar nada.' },
+] as const
 
 export const passos = [
   { n: '01', titulo: 'Crie sua conta', texto: 'Cadastro com e-mail confirmado. Leva um minuto.' },
@@ -118,7 +127,10 @@ export const requisitos = [
 /* ------------------------------------------------------------------ FAQ */
 export const faq = [
   { q: 'O que é o PES 2027 Revolution?', a: 'Um patch brasileiro para o PES 2021 que transforma o jogo numa nova edição: interface própria, futebol brasileiro completo e 16 módulos exclusivos que mudam a carreira, o clube, a partida e o mundo ao redor.' },
-  { q: 'Como funciona a pré-venda?', a: 'Crie sua conta, pague R$ 99,90 (de R$ 119,90) com Pix ou cartão na página segura do ASAAS e, assim que o pagamento for confirmado, o número de série e o launcher aparecem na sua área do cliente.' },
+  { q: 'Como funciona a pré-venda?', a: 'Crie sua conta, pague R$ 99,90 (de R$ 119,90) com Pix ou cartão na página segura do ASAAS (com cupom, se tiver um) e, assim que o pagamento for confirmado, o número de série e o launcher aparecem na sua área do cliente.' },
+  { q: 'É uma atualização por ano? Vou ter que pagar de novo?', a: 'Não. Você paga uma vez e recebe atualizações todos os meses: elencos e transferências, competições, telas e módulos novos e correções. Elas chegam pelo launcher, que avisa e instala sozinho, sem custo extra.' },
+  { q: 'Tenho um cupom ou um código de convite. Onde uso?', a: 'No checkout, na sua área do cliente, há os campos "Cupom de desconto" e "Código de convite". O preço com desconto aparece antes de você pagar. Se você chegou por um link de convite, o código já vem preenchido.' },
+  { q: 'Como funciona o Indique e ganhe?', a: 'Toda conta tem um código e um link de convite na área do cliente. A cada compra feita com o seu convite, você ganha 10% do valor pago. A comissão fica disponível para saque via Pix 7 dias depois do pagamento (prazo de arrependimento) e é cancelada se a compra for estornada.' },
   { q: 'O que eu preciso ter instalado?', a: 'eFootball PES 2021 no PC com o Football Life 2026 instalado e atualizado. O Revolution entra por cima pelo launcher, sem substituir o seu Football Life.' },
   { q: 'Posso instalar em mais de um PC?', a: 'Não. Cada número de série vale para 1 PC, como a ativação do Windows: na primeira instalação ele fica preso ao computador e, em outro PC, o launcher bloqueia a instalação. Trocou de PC? Fale com o suporte.' },
   { q: 'Vai bagunçar o meu jogo?', a: 'Não. Antes de instalar, o launcher guarda uma cópia de cada arquivo que vai ser substituído. Em Desinstalar Patch tudo volta ao original com um clique.' },

@@ -1,12 +1,15 @@
 // POST /functions/v1/criar-cobranca   (exige usuário logado: Authorization: Bearer <jwt>)
-// Corpo: { nome, cpfCnpj, forma: 'PIX' | 'CREDIT_CARD' }
+// Corpo: { nome, cpfCnpj, forma: 'PIX' | 'CREDIT_CARD', cupom?, convite? }
+//        { simular: true, cupom?, convite? }  -> só calcula o preço (não cria nada no ASAAS)
 // Cria (ou reaproveita) o cliente no ASAAS e uma cobrança de pré-venda.
+// - Cupom e convite são validados AQUI; o desconto e quem indicou ficam gravados no pedido.
 // - O VALOR vem do servidor (PRECO_CENTAVOS), nunca do navegador.
 // - Nome e CPF vão direto para o ASAAS (exigidos para emitir a cobrança) e NÃO são gravados no nosso banco.
 // - Pix e cartão são pagos na fatura hospedada do ASAAS: nenhum dado de cartão passa pelo site.
-import { admin, asaas, corsDe, cpfCnpjValido, dataBR, env, falha, json, lerJson } from '../_shared/comum.ts'
+import { admin, asaas, corsDe, cpfCnpjValido, dataBR, falha, json, lerJson } from '../_shared/comum.ts'
+import { calcularPreco } from '../_shared/preco.ts'
 
-type Corpo = { nome?: unknown; cpfCnpj?: unknown; forma?: unknown }
+type Corpo = { nome?: unknown; cpfCnpj?: unknown; forma?: unknown; cupom?: unknown; convite?: unknown; simular?: unknown }
 const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
 
 Deno.serve(async (req) => {
@@ -25,6 +28,16 @@ Deno.serve(async (req) => {
 
     // ---------------------------------------------------------- entrada
     const b = await lerJson<Corpo>(req)
+    const db = admin()
+
+    // ---------------------------------------------------------- preço (cupom + convite), sempre calculado no servidor
+    const preco = await calcularPreco(db, user.id, b?.cupom, b?.convite)
+    if ('erro' in preco) return falha(preco.erro, preco.status, cors)
+    if (b?.simular === true) {
+      return json({ bruto: preco.bruto, desconto: preco.desconto, total: preco.total, percentual: preco.percentual,
+        cupom: preco.cupom, convite: preco.convite }, 200, cors)
+    }
+
     const nome = typeof b?.nome === 'string' ? b.nome.trim().replace(/\s+/g, ' ') : ''
     const doc = typeof b?.cpfCnpj === 'string' ? b.cpfCnpj.replace(/\D/g, '') : ''
     const forma = b?.forma === 'CREDIT_CARD' ? 'CREDIT_CARD' : b?.forma === 'PIX' ? 'PIX' : ''
@@ -32,17 +45,16 @@ Deno.serve(async (req) => {
     if (!cpfCnpjValido(doc)) return falha('CPF ou CNPJ inválido.', 400, cors)
     if (!forma) return falha('Escolha Pix ou cartão.', 400, cors)
 
-    const db = admin()
-
     // ---------------------------------------------------------- já comprou?
     const { data: lic } = await db.from('licencas').select('id').eq('user_id', user.id).eq('status', 'ativa').limit(1)
     if (lic?.length) return falha('Você já tem uma licença ativa. Veja na sua área.', 409, cors)
 
     // ---------------------------------------------------------- cobrança pendente da mesma forma e ainda válida: reaproveita
-    const { data: pend } = await db.from('pedidos').select('id, forma, invoice_url, expira_em')
+    const { data: pend } = await db.from('pedidos').select('id, forma, invoice_url, expira_em, cupom, indicador_id, valor_centavos')
       .eq('user_id', user.id).eq('status', 'pendente').order('criado_em', { ascending: false }).limit(1)
     const p0 = pend?.[0]
-    if (p0?.invoice_url && p0.forma === forma && p0.expira_em && Date.parse(p0.expira_em) > Date.now()) {
+    const mesmoPreco = p0 && p0.cupom === preco.cupom && p0.indicador_id === preco.indicadorId && p0.valor_centavos === preco.total
+    if (p0?.invoice_url && mesmoPreco && p0.forma === forma && p0.expira_em && Date.parse(p0.expira_em) > Date.now()) {
       return json({ invoiceUrl: p0.invoice_url, reaproveitada: true }, 200, cors)
     }
 
@@ -68,11 +80,19 @@ Deno.serve(async (req) => {
     }
 
     // ---------------------------------------------------------- pedido + cobrança
-    if (p0) await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', p0.id)
-    const centavos = Number(env('PRECO_CENTAVOS', '9990'))
+    if (p0) {
+      await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', p0.id)
+      // a cobrança antiga também sai do ASAAS, para não haver dois Pix válidos
+      const { data: velho } = await db.from('pedidos').select('asaas_payment_id').eq('id', p0.id).maybeSingle()
+      if (velho?.asaas_payment_id) await asaas(`/payments/${velho.asaas_payment_id}`, { method: 'DELETE' }).catch(() => {})
+    }
+    const centavos = preco.total
     const vence = dataBR(1)
     const { data: ped, error: ep } = await db.from('pedidos')
-      .insert({ user_id: user.id, valor_centavos: centavos, forma, expira_em: `${vence}T23:59:59-03:00` }).select('id').single()
+      .insert({
+        user_id: user.id, valor_centavos: centavos, valor_bruto_centavos: preco.bruto, desconto_centavos: preco.desconto,
+        cupom: preco.cupom, indicador_id: preco.indicadorId, forma, expira_em: `${vence}T23:59:59-03:00`,
+      }).select('id').single()
     if (ep || !ped) throw ep ?? new Error('pedido')
 
     const pagamento: Record<string, unknown> = {
@@ -80,7 +100,7 @@ Deno.serve(async (req) => {
       billingType: forma, // só Pix ou cartão (sem boleto)
       value: centavos / 100,
       dueDate: vence,
-      description: 'PES 2027 Revolution — Edição Revolution, pré-venda (licença para 1 PC)',
+      description: 'PES 2027 Revolution — Edição Revolution, pré-venda (licença para 1 PC)' + (preco.cupom ? ` · cupom ${preco.cupom}` : ''),
       externalReference: ped.id,
     }
     const sucesso = Deno.env.get('ASAAS_SUCCESS_URL') // só funciona se o domínio estiver cadastrado no ASAAS

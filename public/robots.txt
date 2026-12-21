@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /conta
+Disallow: /nova-senha
+
+Sitemap: https://pes2027.online/sitemap.xml

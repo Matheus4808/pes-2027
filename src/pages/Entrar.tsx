@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LogIn, Mail, UserPlus } from 'lucide-react'
 import { supabase, supabaseOk, useSessao } from '../lib/supabase'
 import { irPara, urlAbsoluta } from '../lib/rota'
+import { conviteGuardado } from '../lib/convite'
 import { Turnstile, turnstileKey } from '../components/Turnstile'
 import { Aviso, LayoutConta } from './Layout'
 
@@ -85,7 +86,7 @@ export function Entrar() {
         const { error } = await supabase.auth.signUp({
           email: em,
           password: senha,
-          options: { emailRedirectTo: urlAbsoluta('/conta'), data: { nome: n }, captchaToken },
+          options: { emailRedirectTo: urlAbsoluta('/conta'), data: { nome: n, ...(conviteGuardado() ? { convite: conviteGuardado() } : {}) }, captchaToken },
         })
         if (error) throw error
         setOk('Pronto! Se este e-mail ainda não tinha conta, enviamos um link de confirmação. Abra o e-mail e clique no link para ativar.')

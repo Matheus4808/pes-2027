@@ -4,7 +4,9 @@
 //  2. o corpo NÃO é confiado: o pagamento é buscado de novo na API do ASAAS pelo id;
 //  3. valor, status e externalReference (id do pedido) são conferidos antes de liberar a licença;
 //  4. idempotente: o mesmo evento repetido não cria segunda licença;
-//  5. nada do pagamento é gravado além do status (sem dados do pagador).
+//  5. nada do pagamento é gravado além do status (sem dados do pagador);
+//  6. comissão de indicação e uso de cupom só contam na PRIMEIRA confirmação do pedido
+//     (cartão manda CONFIRMED e depois RECEIVED) e são desfeitos no estorno.
 import { admin, asaas, env, gerarSerial, iguaisSeguro, json } from '../_shared/comum.ts'
 
 const PAGO = new Set(['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'])
@@ -14,6 +16,25 @@ const EVT_CANCELA = new Set(['PAYMENT_DELETED', 'PAYMENT_CREDIT_CARD_CAPTURE_REF
 const EVT_VENCIDO = new Set(['PAYMENT_OVERDUE'])
 
 type Evento = { id?: string; event?: string; payment?: { id?: string } }
+type Pedido = { id: string; user_id: string; valor_centavos: number; status: string; cupom: string | null; indicador_id: string | null }
+
+/** Comissão de quem indicou (10% do valor pago, liberada em 7 dias) + uso do cupom. */
+async function registrarIndicacao(ped: Pedido) {
+  const db = admin()
+  if (ped.cupom) {
+    const { error } = await db.rpc('contar_uso_cupom', { p_codigo: ped.cupom })
+    if (error) console.error('contar_uso_cupom', error.message)
+  }
+  if (!ped.indicador_id || ped.indicador_id === ped.user_id) return
+  const pct = Math.min(100, Math.max(1, Number(Deno.env.get('COMISSAO_PCT') ?? '10')))
+  const valor = Math.floor((ped.valor_centavos * pct) / 100)
+  if (valor <= 0) return
+  const { error } = await db.from('comissoes').insert({
+    indicador_id: ped.indicador_id, pedido_id: ped.id, valor_centavos: valor, percentual: pct,
+    libera_em: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+  })
+  if (error && error.code !== '23505') throw error
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ ok: false }, 405)
@@ -40,7 +61,7 @@ Deno.serve(async (req) => {
   const registrar = () => db.from('webhook_eventos').insert({ id: eventoId, evento, referencia: paymentId })
 
   try {
-    const { data: ped } = await db.from('pedidos').select('id, user_id, valor_centavos, status').eq('asaas_payment_id', paymentId).maybeSingle()
+    const { data: ped } = await db.from('pedidos').select('id, user_id, valor_centavos, status, cupom, indicador_id').eq('asaas_payment_id', paymentId).maybeSingle()
     if (!ped) { await registrar(); return json({ ok: true, ignorado: 'pedido desconhecido' }) }
     const agora = new Date().toISOString()
 
@@ -52,7 +73,9 @@ Deno.serve(async (req) => {
         await registrar()
         return json({ ok: true, ignorado: 'não confere' })
       }
+      const primeiraVez = ped.status !== 'pago'
       await db.from('pedidos').update({ status: 'pago', pago_em: agora, atualizado_em: agora, invoice_url: null }).eq('id', ped.id)
+      if (primeiraVez) await registrarIndicacao(ped)
       const { data: lic } = await db.from('licencas').select('id, status').eq('pedido_id', ped.id).maybeSingle()
       if (!lic) {
         for (let i = 0; i < 5; i++) {
@@ -66,6 +89,10 @@ Deno.serve(async (req) => {
     } else if (EVT_ESTORNO.has(evento)) {
       await db.from('pedidos').update({ status: 'estornado', atualizado_em: agora }).eq('id', ped.id)
       await db.from('licencas').update({ status: 'revogada' }).eq('pedido_id', ped.id)
+      // comissão ainda não paga é cancelada; se já foi paga, fica registrado no log para acerto manual
+      const { data: com } = await db.from('comissoes').select('id, status').eq('pedido_id', ped.id).maybeSingle()
+      if (com && com.status !== 'paga') await db.from('comissoes').update({ status: 'cancelada', saque_id: null }).eq('id', com.id)
+      else if (com) console.warn('estorno com comissão já paga', ped.id)
     } else if (EVT_CANCELA.has(evento) && ped.status !== 'pago') {
       await db.from('pedidos').update({ status: 'cancelado', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
     } else if (EVT_VENCIDO.has(evento) && ped.status === 'pendente') {

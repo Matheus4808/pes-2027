@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { useInView } from 'framer-motion'
 import {
   ArrowRight, BadgeCheck, Building2, ChartLine, Check, FilePen, Flag, Flame, Globe, Handshake, HeartPulse,
-  IdCard, Landmark, Lock, Mic, Scale, Share2, ShieldCheck, ShoppingCart, Shuffle, Sprout,
+  IdCard, Landmark, Lock, Mic, Scale, Share2, ShieldCheck, ShoppingCart, Shuffle, Sparkles, Sprout, Trophy, Users, Wrench,
 } from 'lucide-react'
 import type { LucideProps } from 'lucide-react'
 import mlHub from '../assets/img/tema-ml-hub.webp'
 import placarTv from '../assets/img/tema-placar-tv.webp'
-import { brasil, exclusivos, inclui, passos, realismo, requisitos, stats, type Icone } from '../data/patch'
+import { brasil, exclusivos, inclui, mensal, passos, realismo, requisitos, stats, type Icone } from '../data/patch'
 import { site } from '../config/site'
 import { comprar, prefersReducedMotion } from '../lib/nav'
 import { Logo, Print, Reveal, SectionTitle } from './ui'
@@ -197,7 +197,7 @@ export function PreVenda() {
           <p className="preco preco--claro">
             {site.priceFrom && <s>{site.priceFrom}</s>}
             <b>{site.price}</b>
-            <span>pagamento único</span>
+            <span>pagamento único · <span className="preco__mensal">atualizações todo mês</span></span>
           </p>
           <ul className="checks">
             {inclui.map((it) => <li key={it}><Check size={16} aria-hidden="true" />{it}</li>)}
@@ -207,6 +207,31 @@ export function PreVenda() {
           </button>
           <p className="oferta__seguro"><Lock size={13} aria-hidden="true" /> Pix ou cartão pela página segura do ASAAS</p>
           <p className="oferta__seguro"><ShieldCheck size={13} aria-hidden="true" /> Não guardamos cartão, CPF nem dados bancários</p>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
+const ICONES_MENSAL = { users: Users, trophy: Trophy, sparkles: Sparkles, wrench: Wrench } as const
+
+/** Faixa "atualizações todo mês": deixa claro que a compra não é por ano. */
+export function Mensal() {
+  return (
+    <section className="section mensal" aria-labelledby="mensal-titulo">
+      <div className="container">
+        <Reveal className="mensal__faixa">
+          <div>
+            <p className="kicker">Compra única</p>
+            <h2 id="mensal-titulo">Paga uma vez. <em>Atualiza todo mês.</em></h2>
+            <p>Não é um patch por ano: quem tem a {site.edition} recebe uma atualização nova todos os meses, direto pelo launcher, sem pagar de novo.</p>
+          </div>
+          <ul className="mensal__lista">
+            {mensal.map((m) => {
+              const I = ICONES_MENSAL[m.icone]
+              return <li key={m.titulo}><I size={22} aria-hidden="true" /><b>{m.titulo}</b><span>{m.texto}</span></li>
+            })}
+          </ul>
         </Reveal>
       </div>
     </section>

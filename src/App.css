@@ -380,9 +380,84 @@ i { font-style: normal; color: var(--acento); }
 .arquivos span { color: var(--txt); font-size: 13px; }
 .passos { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--txt); font-size: 14px; line-height: 1.55; }
 .passos b { color: var(--noite); }
-.pagar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pagar { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 @media (max-width: 860px) { .conta-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .pagar, .form { grid-template-columns: 1fr; } }
 @media (max-width: 720px) {
   .conta-pg { background: radial-gradient(circle at 112% -4%, var(--vio) 0 120px, transparent 121px), radial-gradient(circle at 112% -4%, transparent 0 140px, var(--volt) 141px 149px, transparent 150px), var(--gelo); }
 }
+
+/* ---------------------------------------------------------------- checkout: cupom + convite */
+.codigos { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 16px; border-radius: 14px; background: var(--gelo-2); box-shadow: inset 0 0 0 1px var(--linha); }
+.codigos > .conta-nota, .codigos > [role='alert'], .codigos > div:not(.codigo) { grid-column: 1 / -1; }
+.codigos input { background: #fff !important; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.codigo { display: flex; gap: 8px; }
+.codigo input { flex: 1; min-width: 0; }
+.codigo .btn { flex: none; }
+.conta-desconto { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 8px 12px; border-radius: 999px; background: var(--volt); color: var(--noite); font: 700 14px/1 var(--body); }
+
+/* ---------------------------------------------------------------- indique e ganhe */
+.indica { background: linear-gradient(135deg, #fff 0%, #fff 55%, var(--vio-claro) 100%); }
+.indica__topo { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: start; }
+.indica__codigo { display: grid; justify-items: center; gap: 8px; padding: 16px 22px; border-radius: 16px; background: var(--noite); color: #fff; }
+.indica__codigo span { font: 700 11px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--volt); }
+.indica__codigo code { font: 800 34px/1 var(--display); letter-spacing: .14em; color: #fff; }
+.indica__codigo .btn { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .35); }
+.indica__codigo .btn:hover { background: rgba(255, 255, 255, .1); }
+.indica__link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.indica__link input { flex: 1 1 280px; min-width: 0; padding: 11px 14px; border: 0; border-radius: 10px; background: var(--gelo-2); box-shadow: inset 0 0 0 1.5px var(--linha); color: var(--noite); font: 600 14px/1.2 ui-monospace, Consolas, monospace; }
+.indica__numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; }
+.indica__numeros > div { padding: 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--linha); }
+.indica__numeros dt { display: flex; align-items: center; gap: 6px; font: 700 11px/1.2 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--mut-c); }
+.indica__numeros dd { margin: 8px 0 0; font: 800 26px/1 var(--display); color: var(--noite); }
+.indica__numeros .indica__disp { background: var(--volt); box-shadow: none; }
+.indica__numeros .indica__disp dt { color: var(--noite); }
+.indica__saque { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: var(--gelo-2); box-shadow: inset 0 0 0 1px var(--linha); }
+.indica__saque label { display: grid; gap: 8px; }
+.indica__saque label > span { font: 700 12px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--txt); }
+.indica__saque em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--mut-c); }
+.indica__saque input { padding: 12px 14px; border: 0; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--linha); color: var(--noite); font-size: 15px; }
+.indica__saque input:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--vio); }
+.indica__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.indica__lista li { display: grid; grid-template-columns: 96px 1fr auto 150px; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--linha); font-size: 14px; color: var(--txt); }
+.indica__lista b { color: var(--noite); }
+.indica__lista em { font-style: normal; text-align: right; font-weight: 600; color: var(--vio); }
+.indica__lista .st-paga em { color: var(--verde); }
+.indica__lista .st-cancelada { opacity: .6; }
+.indica__lista .st-cancelada b { text-decoration: line-through; }
+
+/* ---------------------------------------------------------------- atualizações mensais (home) */
+.mensal { padding-block: clamp(56px, 8vw, 96px); }
+.mensal__faixa { display: grid; grid-template-columns: 1.1fr 1.4fr; gap: clamp(24px, 4vw, 56px); align-items: center; padding: clamp(26px, 4vw, 48px); border-radius: 24px; background: radial-gradient(120% 90% at 100% 0%, #3a24a0 0%, transparent 60%), var(--noite); color: #fff; box-shadow: 0 40px 90px -46px rgba(27, 17, 71, .9); }
+.mensal__faixa h2 { color: #fff; font: 800 clamp(34px, 4.4vw, 54px)/1 var(--display); margin: 10px 0 14px; }
+.mensal__faixa h2 em { font-style: normal; color: var(--volt); }
+.mensal__faixa p { color: #d9d3f5; line-height: 1.6; }
+.mensal__faixa .kicker { color: var(--volt); }
+.mensal__lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mensal__lista li { display: grid; gap: 6px; padding: 18px; border-radius: 16px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.mensal__lista svg { color: var(--volt); }
+.mensal__lista b { font: 700 17px/1.2 var(--body); }
+.mensal__lista span { color: #cfc8f0; font-size: 14px; line-height: 1.5; }
+.preco .preco__mensal { color: var(--vio); font-weight: 700; }
+.preco--claro .preco__mensal { color: var(--volt); }
+
+@media (max-width: 860px) {
+  .indica__topo { grid-template-columns: 1fr; }
+  .indica__codigo { justify-items: start; }
+  .indica__numeros { grid-template-columns: 1fr 1fr; }
+  .indica__lista li { grid-template-columns: 1fr auto; }
+  .indica__lista li > span:nth-child(2) { display: none; }
+  .indica__lista em { grid-column: 1 / -1; text-align: left; }
+  .mensal__faixa { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) { .mensal__lista { grid-template-columns: 1fr; } }
+
+/* saldo de comissão do mês + extrato mensal */
+.indica__mes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 18px 22px; border-radius: 16px; background: var(--vio); color: #fff; box-shadow: 0 18px 40px -22px rgba(107, 59, 255, .9); }
+.indica__mes > div { display: grid; gap: 6px; }
+.indica__mes span { font: 700 12px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--volt); }
+.indica__mes b { font: 800 clamp(36px, 5vw, 48px)/1 var(--display); }
+.indica__mes p { color: #e6e0ff; font-size: 14px; }
+.indica__bloco { display: grid; gap: 6px; }
+.indica__titulo-mes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin: 6px 0 2px; font: 700 13px/1.2 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--txt); }
+.indica__titulo-mes b { color: var(--noite); }
