@@ -53,11 +53,18 @@ Deno.serve(async (req) => {
         const lista = await pendentes()
         const res: Record<string, number> = {}
         const erros: string[] = []
+        const liberados: { email: string; serial: string | null }[] = []
+        const em = await emails()
         for (const p of lista) {
-          try { const st = await conferirNoAsaas(p); res[st] = (res[st] ?? 0) + 1 }
-          catch (e) { erros.push(`${p.id}: ${e instanceof Error ? e.message : e}`) }
+          try {
+            const st = await conferirNoAsaas(p); res[st] = (res[st] ?? 0) + 1
+            if (st === 'pago') {
+              const { data: l } = await db.from('licencas').select('serial').eq('pedido_id', p.id).maybeSingle()
+              liberados.push({ email: em.get(p.user_id) ?? '?', serial: l?.serial ?? null })
+            }
+          } catch (e) { erros.push(`${em.get(p.user_id) ?? p.id}: ${e instanceof Error ? e.message : e}`) }
         }
-        return json({ ok: true, conferidos: lista.length, resultado: res, erros })
+        return json({ ok: true, conferidos: lista.length, resultado: res, liberados, erros })
       }
 
       if (acao === 'listar') {
