@@ -95,7 +95,8 @@ Deno.serve(async (req) => {
               if (!alvo) { diagnostico.push(`${email}: cobrança ${pgId} PAGA mas a conta não tem pedido no site`); continue }
               if (alvo.asaas_payment_id !== pgId) {
                 // se outro pedido desta conta já tem esse id (troca de forma), solta ele antes (a coluna é única)
-                await db.from('pedidos').update({ asaas_payment_id: null }).eq('asaas_payment_id', pgId).neq('id', alvo.id)
+                const { error: es } = await db.from('pedidos').update({ asaas_payment_id: null }).eq('asaas_payment_id', pgId).neq('id', alvo.id)
+                if (es) { erros.push(`${email}: não consegui soltar ${pgId} de outro pedido: ${es.message}`); continue }
                 const { error: eu } = await db.from('pedidos').update({ asaas_payment_id: pgId }).eq('id', alvo.id)
                 if (eu) { erros.push(`${email}: não consegui ligar ${pgId}: ${eu.message}`); continue }
                 alvo = { ...alvo, asaas_payment_id: pgId }

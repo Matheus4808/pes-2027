@@ -90,7 +90,8 @@ Deno.serve(async (req) => {
 
     // ---------------------------------------------------------- pedido + cobrança
     if (p0) {
-      await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', p0.id)
+      const { error: ecan } = await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', p0.id)
+      if (ecan) throw ecan
       // a cobrança antiga também sai do ASAAS, para não haver dois Pix válidos
       const { data: velho } = await db.from('pedidos').select('asaas_payment_id').eq('id', p0.id).maybeSingle()
       if (velho?.asaas_payment_id) await asaas(`/payments/${velho.asaas_payment_id}`, { method: 'DELETE' }).catch(() => {})
@@ -119,9 +120,17 @@ Deno.serve(async (req) => {
     const invoiceUrl = String(p.invoiceUrl ?? '')
     if (!FATURA_RE.test(invoiceUrl)) throw new Error('invoiceUrl inesperada')
 
-    await db.from('pedidos').update({
+    // Sem o id gravado o webhook não acha o pedido: se não gravar, não entrega a fatura.
+    // A cobrança é apagada no ASAAS (para ninguém pagar algo que o site não liga) e o pedido fica cancelado.
+    const { error: eg } = await db.from('pedidos').update({
       asaas_payment_id: String(p.id), invoice_url: invoiceUrl, atualizado_em: new Date().toISOString(),
     }).eq('id', ped.id)
+    if (eg) {
+      console.error('criar-cobranca: não gravou a cobrança no pedido', ped.id, String(p.id), eg.message)
+      await asaas(`/payments/${p.id}`, { method: 'DELETE' }).catch((e) => console.error('criar-cobranca: não apagou a cobrança', String(p.id), e instanceof Error ? e.message : e))
+      await db.from('pedidos').update({ status: 'cancelado', atualizado_em: new Date().toISOString() }).eq('id', ped.id)
+      return falha('Não foi possível registrar a cobrança. Nada foi cobrado; tente de novo em alguns minutos.', 500, cors)
+    }
 
     return json({ invoiceUrl }, 200, cors)
   } catch (e) {

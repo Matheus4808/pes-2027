@@ -55,7 +55,8 @@ export async function confirmarPago(ped: Pedido, p: Record<string, unknown>): Pr
     }
     if (!feito) throw new Error('não consegui gerar a série')
   } else if (lic.status !== 'ativa') {
-    await db.from('licencas').update({ status: 'ativa' }).eq('id', lic.id)
+    const { error } = await db.from('licencas').update({ status: 'ativa' }).eq('id', lic.id)
+    if (error) throw error
   }
   return true
 }
@@ -64,11 +65,16 @@ export async function confirmarPago(ped: Pedido, p: Record<string, unknown>): Pr
 export async function estornar(ped: Pedido) {
   const db = admin()
   const agora = new Date().toISOString()
-  await db.from('pedidos').update({ status: 'estornado', atualizado_em: agora }).eq('id', ped.id)
-  await db.from('licencas').update({ status: 'revogada' }).eq('pedido_id', ped.id)
-  const { data: com } = await db.from('comissoes').select('id, status').eq('pedido_id', ped.id).maybeSingle()
-  if (com && com.status !== 'paga') await db.from('comissoes').update({ status: 'cancelada', saque_id: null }).eq('id', com.id)
-  else if (com) console.warn('estorno com comissão já paga', ped.id)
+  const { error: e1 } = await db.from('pedidos').update({ status: 'estornado', atualizado_em: agora }).eq('id', ped.id)
+  if (e1) throw e1
+  const { error: e2 } = await db.from('licencas').update({ status: 'revogada' }).eq('pedido_id', ped.id)
+  if (e2) throw e2
+  const { data: com, error: e3 } = await db.from('comissoes').select('id, status').eq('pedido_id', ped.id).maybeSingle()
+  if (e3) throw e3
+  if (com && com.status !== 'paga') {
+    const { error: e4 } = await db.from('comissoes').update({ status: 'cancelada', saque_id: null }).eq('id', com.id)
+    if (e4) throw e4
+  } else if (com) console.warn('estorno com comissão já paga', ped.id)
 }
 
 /** Confere um pedido pendente direto na API do ASAAS e aplica o resultado. Devolve o status final do pedido. */
@@ -80,11 +86,13 @@ export async function conferirNoAsaas(ped: Pedido): Promise<string> {
   if (ESTORNADO.has(st) && ped.status === 'pago') { await estornar(ped); return 'estornado' }
   const agora = new Date().toISOString()
   if (st === 'OVERDUE' && ped.status === 'pendente') {
-    await admin().from('pedidos').update({ status: 'vencido', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+    const { error } = await admin().from('pedidos').update({ status: 'vencido', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+    if (error) throw error
     return 'vencido'
   }
   if (p.deleted === true && ped.status === 'pendente') {
-    await admin().from('pedidos').update({ status: 'cancelado', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+    const { error } = await admin().from('pedidos').update({ status: 'cancelado', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+    if (error) throw error
     return 'cancelado'
   }
   return ped.status

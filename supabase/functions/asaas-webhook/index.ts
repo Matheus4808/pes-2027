@@ -34,15 +34,24 @@ Deno.serve(async (req) => {
   const evento = String(ev.event ?? '')
   const paymentId = String(ev.payment?.id ?? '')
   const eventoId = String(ev.id ?? `${evento}:${paymentId}`).slice(0, 200)
-  if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) return json({ ok: true, ignorado: 'sem pagamento' })
+  // o ASAAS gera ids com "_" depois do prefixo (ex.: pay_0_5aqoptgmb62wa2)
+  if (!/^pay_[A-Za-z0-9_]+$/.test(paymentId)) {
+    console.warn('webhook sem id de pagamento válido', evento, paymentId.slice(0, 60))
+    return json({ ok: true, ignorado: 'sem pagamento' })
+  }
 
   const db = admin()
   const { data: ja } = await db.from('webhook_eventos').select('id').eq('id', eventoId).maybeSingle()
   if (ja) return json({ ok: true, repetido: true })
-  const registrar = () => db.from('webhook_eventos').insert({ id: eventoId, evento, referencia: paymentId })
+  const registrar = async () => {
+    // falhar aqui só faz o mesmo evento ser processado de novo (idempotente): loga e segue
+    const { error } = await db.from('webhook_eventos').insert({ id: eventoId, evento, referencia: paymentId })
+    if (error && error.code !== '23505') console.error('webhook_eventos', eventoId, error.message)
+  }
 
   try {
-    const { data: ped } = await db.from('pedidos').select(COLUNAS_PEDIDO).eq('asaas_payment_id', paymentId).maybeSingle<Pedido>()
+    const { data: ped, error: ebusca } = await db.from('pedidos').select(COLUNAS_PEDIDO).eq('asaas_payment_id', paymentId).maybeSingle<Pedido>()
+    if (ebusca) throw ebusca // erro de banco: 500, o ASAAS reenvia (não marca como "pedido desconhecido")
     if (!ped) { await registrar(); return json({ ok: true, ignorado: 'pedido desconhecido' }) }
     const agora = new Date().toISOString()
 
@@ -52,9 +61,11 @@ Deno.serve(async (req) => {
     } else if (EVT_ESTORNO.has(evento)) {
       await estornar(ped)
     } else if (EVT_CANCELA.has(evento) && ped.status !== 'pago') {
-      await db.from('pedidos').update({ status: 'cancelado', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+      const { error } = await db.from('pedidos').update({ status: 'cancelado', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+      if (error) throw error
     } else if (EVT_VENCIDO.has(evento) && ped.status === 'pendente') {
-      await db.from('pedidos').update({ status: 'vencido', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+      const { error } = await db.from('pedidos').update({ status: 'vencido', invoice_url: null, atualizado_em: agora }).eq('id', ped.id)
+      if (error) throw error
     }
 
     await registrar()

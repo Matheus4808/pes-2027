@@ -100,7 +100,7 @@ export const asaas = async (caminho: string, init: RequestInit = {}) => {
   const corpo = await r.json().catch(() => ({}))
   if (!r.ok) {
     // não loga o corpo enviado (pode ter CPF); só o erro devolvido pelo ASAAS
-    console.error('asaas', caminho.replace(/\/[a-z]+_[A-Za-z0-9]+/g, '/:id'), r.status, JSON.stringify((corpo as Record<string, unknown>).errors ?? '').slice(0, 300))
+    console.error('asaas', caminho.replace(/\/[a-z]+_[A-Za-z0-9_]+/g, '/:id'), r.status, JSON.stringify((corpo as Record<string, unknown>).errors ?? '').slice(0, 300))
     throw new Error(`asaas ${r.status}`)
   }
   return corpo as Record<string, unknown>
