@@ -8,8 +8,8 @@
 //   { acao: "conciliar" }              -> confere TODOS os pedidos pendentes/vencidos dos últimos 60 dias
 //   { acao: "listar" }                 -> pedidos + séries com o e-mail de cada conta
 //   { acao: "cortesia", email: "..." } -> cria pedido de cortesia (pago, R$ 0,01 simbólico) + série para a conta
-import { admin, corsDe, env, falha, gerarSerial, iguaisSeguro, json, lerJson } from '../_shared/comum.ts'
-import { COLUNAS_PEDIDO, conferirNoAsaas, type Pedido } from '../_shared/pagamento.ts'
+import { admin, asaas, corsDe, env, falha, gerarSerial, iguaisSeguro, json, lerJson } from '../_shared/comum.ts'
+import { COLUNAS_PEDIDO, conferirNoAsaas, confirmarPago, PAGO, type Pedido } from '../_shared/pagamento.ts'
 
 type Corpo = { acao?: unknown; email?: unknown }
 const DIAS = 60
@@ -50,21 +50,65 @@ Deno.serve(async (req) => {
       const acao = typeof b?.acao === 'string' ? b.acao : ''
 
       if (acao === 'conciliar') {
-        const lista = await pendentes()
-        const res: Record<string, number> = {}
-        const erros: string[] = []
-        const liberados: { email: string; serial: string | null }[] = []
         const em = await emails()
+        const erros: string[] = []
+        const liberados: { email: string; serial: string | null; via: string }[] = []
+        const diagnostico: string[] = []
+        const serialDe = async (pedidoId: string) =>
+          ((await db.from('licencas').select('serial').eq('pedido_id', pedidoId).maybeSingle()).data?.serial as string | undefined) ?? null
+
+        // 1) pedidos em aberto que têm o id da cobrança gravado
+        const lista = await pendentes()
         for (const p of lista) {
           try {
-            const st = await conferirNoAsaas(p); res[st] = (res[st] ?? 0) + 1
-            if (st === 'pago') {
-              const { data: l } = await db.from('licencas').select('serial').eq('pedido_id', p.id).maybeSingle()
-              liberados.push({ email: em.get(p.user_id) ?? '?', serial: l?.serial ?? null })
-            }
+            const st = await conferirNoAsaas(p)
+            if (st === 'pago') liberados.push({ email: em.get(p.user_id) ?? '?', serial: await serialDe(p.id), via: 'pedido' })
           } catch (e) { erros.push(`${em.get(p.user_id) ?? p.id}: ${e instanceof Error ? e.message : e}`) }
         }
-        return json({ ok: true, conferidos: lista.length, resultado: res, liberados, erros })
+
+        // 2) por cliente: toda conta com cliente no ASAAS e sem licença ativa -> lista as cobranças dela no ASAAS
+        const { data: clis, error: ec } = await db.from('clientes_asaas').select('user_id, asaas_customer_id')
+        if (ec) throw ec
+        const { data: comLic } = await db.from('licencas').select('user_id').eq('status', 'ativa')
+        const temLic = new Set((comLic ?? []).map((l) => l.user_id))
+        for (const c of clis ?? []) {
+          if (temLic.has(c.user_id)) continue
+          const email = em.get(c.user_id) ?? '?'
+          try {
+            const r = await asaas(`/payments?customer=${c.asaas_customer_id}&limit=100`)
+            const pags = (r.data ?? []) as Record<string, unknown>[]
+            const { data: peds } = await db.from('pedidos').select(COLUNAS_PEDIDO).eq('user_id', c.user_id).order('criado_em', { ascending: false })
+            const porId = new Map(((peds ?? []) as Pedido[]).map((p) => [p.id, p]))
+            const linhas: string[] = []
+            let liberou = false
+            for (const pg of pags) {
+              const st = String(pg.status), ext = String(pg.externalReference ?? ''), ped = porId.get(ext)
+              linhas.push(`${pg.id} ${st} R$${pg.value} ext=${ped ? 'pedido ' + ped.status : ext ? 'NÃO ACHADO' : 'vazio'}${pg.deleted ? ' (apagada)' : ''}`)
+              if (liberou || !PAGO.has(st)) continue
+              const pgId = String(pg.id)
+              let alvo: Pedido | undefined = ped
+              if (!alvo) {
+                // cobrança paga sem pedido ligado: liga ao pedido mais recente desta conta que não está pago
+                alvo = ((peds ?? []) as Pedido[]).find((x) => x.status !== 'pago' && x.status !== 'estornado')
+                if (alvo) diagnostico.push(`${email}: cobrança ${pgId} paga sem pedido ligado; ligada ao pedido ${alvo.id}`)
+              }
+              if (!alvo) { diagnostico.push(`${email}: cobrança ${pgId} PAGA mas a conta não tem pedido no site`); continue }
+              if (alvo.asaas_payment_id !== pgId) {
+                // se outro pedido desta conta já tem esse id (troca de forma), solta ele antes (a coluna é única)
+                await db.from('pedidos').update({ asaas_payment_id: null }).eq('asaas_payment_id', pgId).neq('id', alvo.id)
+                const { error: eu } = await db.from('pedidos').update({ asaas_payment_id: pgId }).eq('id', alvo.id)
+                if (eu) { erros.push(`${email}: não consegui ligar ${pgId}: ${eu.message}`); continue }
+                alvo = { ...alvo, asaas_payment_id: pgId }
+              }
+              // o valor e o externalReference já foram checados acima; aqui só exige status pago e valor cheio
+              const ok = await confirmarPago(alvo, { ...pg, externalReference: alvo.id })
+              if (ok) { liberou = true; liberados.push({ email, serial: await serialDe(alvo.id), via: 'cliente ASAAS' }) }
+              else diagnostico.push(`${email}: cobrança ${pg.id} paga mas valor R$${pg.value} menor que o pedido`)
+            }
+            if (!liberou) diagnostico.push(`${email}: sem cobrança paga no ASAAS -> ${linhas.join(' | ') || 'nenhuma cobrança'}`)
+          } catch (e) { erros.push(`${email}: ${e instanceof Error ? e.message : e}`) }
+        }
+        return json({ ok: true, conferidos: lista.length, clientes_sem_serie: (clis ?? []).filter((c) => !temLic.has(c.user_id)).length, liberados, diagnostico, erros })
       }
 
       if (acao === 'listar') {

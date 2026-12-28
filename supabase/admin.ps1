@@ -19,9 +19,10 @@ try {
 switch ($Acao) {
   'listar' { $r.pedidos | Select-Object email, status, forma, valor, produto, @{n = 'criado'; e = { ([datetime]$_.criado_em).ToString('dd/MM HH:mm') } }, serial, licenca, ativada | Format-Table -AutoSize | Out-String -Width 250 }
   'conciliar' {
-    "Pedidos em aberto conferidos no ASAAS: $($r.conferidos)"
-    if ($r.liberados.Count) { 'PAGOS - série liberada:'; $r.liberados | Format-Table email, serial -AutoSize | Out-String } else { 'Nenhum pedido pago novo.' }
-    if ($r.erros.Count) { 'Erros:'; $r.erros }
+    "Pedidos em aberto conferidos: $($r.conferidos)   |   contas com cobrança no ASAAS e sem série: $($r.clientes_sem_serie)"
+    if ($r.liberados.Count) { ''; 'PAGOS - SÉRIE LIBERADA:'; $r.liberados | Format-Table email, serial, via -AutoSize | Out-String -Width 200 } else { 'Nenhum pedido pago novo.' }
+    if ($r.diagnostico.Count) { 'Diagnóstico:'; $r.diagnostico | ForEach-Object { "  - $_" } }
+    if ($r.erros.Count) { 'Erros:'; $r.erros | ForEach-Object { "  - $_" } }
   }
   'cortesia' { if ($r.ja_tinha) { "$($r.email) já tinha série ativa: $($r.serial)" } else { "Série criada para $($r.email): $($r.serial)" } }
 }
