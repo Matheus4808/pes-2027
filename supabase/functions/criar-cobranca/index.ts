@@ -8,6 +8,7 @@
 // - Pix e cartão são pagos na fatura hospedada do ASAAS: nenhum dado de cartão passa pelo site.
 import { admin, asaas, corsDe, cpfCnpjValido, dataBR, falha, json, lerJson } from '../_shared/comum.ts'
 import { calcularPreco } from '../_shared/preco.ts'
+import { COLUNAS_PEDIDO, conferirNoAsaas, type Pedido } from '../_shared/pagamento.ts'
 
 type Corpo = { nome?: unknown; cpfCnpj?: unknown; forma?: unknown; cupom?: unknown; convite?: unknown; simular?: unknown }
 const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
@@ -44,6 +45,14 @@ Deno.serve(async (req) => {
     if (nome.length < 3 || nome.length > 120 || !/^[\p{L}][\p{L} .'-]+$/u.test(nome)) return falha('Informe seu nome completo.', 400, cors)
     if (!cpfCnpjValido(doc)) return falha('CPF ou CNPJ inválido.', 400, cors)
     if (!forma) return falha('Escolha Pix ou cartão.', 400, cors)
+
+    // ---------------------------------------------------------- pagou e o aviso do ASAAS não chegou? confere na fonte antes de cobrar de novo
+    const { data: abertos } = await db.from('pedidos').select(COLUNAS_PEDIDO).eq('user_id', user.id)
+      .in('status', ['pendente', 'vencido', 'cancelado']).not('asaas_payment_id', 'is', null)
+      .gte('criado_em', new Date(Date.now() - 60 * 86_400_000).toISOString()).order('criado_em', { ascending: false }).limit(5)
+    for (const a of (abertos ?? []) as Pedido[]) {
+      if ((await conferirNoAsaas(a).catch(() => a.status)) === 'pago') return falha('Seu pagamento já foi confirmado. Atualize a página para ver sua série.', 409, cors)
+    }
 
     // ---------------------------------------------------------- já comprou?
     const { data: lic } = await db.from('licencas').select('id').eq('user_id', user.id).eq('status', 'ativa').limit(1)

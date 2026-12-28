@@ -52,8 +52,11 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
-      # SPA no Pages: rota desconhecida cai no index
-      - run: cp dist/index.html dist/404.html
+      # SPA no Pages: as rotas do site respondem 200 (links de confirmação de e-mail e de nova senha),
+      # e rota desconhecida cai no index pelo 404.html
+      - run: |
+          cp dist/index.html dist/404.html
+          for r in entrar conta nova-senha; do mkdir -p "dist/$r"; cp dist/index.html "dist/$r/index.html"; done
 
       - uses: actions/upload-pages-artifact@v3
         with:

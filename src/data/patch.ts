@@ -119,8 +119,9 @@ export const passos = [
 
 export const requisitos = [
   { label: 'Jogo base', value: 'eFootball PES 2021 (PC)' },
-  { label: 'Patch base', value: 'Football Life 2026 instalado' },
-  { label: 'Download', value: '≈ 5,5 GB pelo launcher' },
+  { label: 'Instalação', value: 'Jogo completo pelo launcher' },
+  { label: 'Download', value: '≈ 170 GB (LITE) a 210 GB (ULTRA)' },
+  { label: 'Espaço em disco', value: '≈ 245 a 310 GB livres (NTFS)' },
   { label: 'Licença', value: '1 PC por número de série' },
 ]
 
@@ -131,9 +132,9 @@ export const faq = [
   { q: 'É uma atualização por ano? Vou ter que pagar de novo?', a: 'Não. Você paga uma vez e recebe atualizações todos os meses: elencos e transferências, competições, telas e módulos novos e correções. Elas chegam pelo launcher, que avisa e instala sozinho, sem custo extra.' },
   { q: 'Tenho um cupom ou um código de convite. Onde uso?', a: 'No checkout, na sua área do cliente, há os campos "Cupom de desconto" e "Código de convite". O preço com desconto aparece antes de você pagar. Se você chegou por um link de convite, o código já vem preenchido.' },
   { q: 'Como funciona o Indique e ganhe?', a: 'Toda conta tem um código e um link de convite na área do cliente. A cada compra feita com o seu convite, você ganha 10% do valor pago. A comissão fica disponível para saque via Pix 7 dias depois do pagamento (prazo de arrependimento) e é cancelada se a compra for estornada.' },
-  { q: 'O que eu preciso ter instalado?', a: 'eFootball PES 2021 no PC com o Football Life 2026 instalado e atualizado. O Revolution entra por cima pelo launcher, sem substituir o seu Football Life.' },
+  { q: 'O que eu preciso ter instalado?', a: 'Só o launcher. Ele baixa o jogo completo já com o patch para uma pasta PES2027, na edição que você escolher: LITE (100 estádios, ≈ 170 GB), STANDARD (250 estádios, ≈ 180 GB) ou ULTRA (todos os 754 estádios, ≈ 210 GB). Precisa de Windows 10 ou 11 de 64 bits e de um disco NTFS com espaço livre (≈ 245 a 310 GB, conforme a edição). Se a internet cair, o download continua de onde parou.' },
   { q: 'Posso instalar em mais de um PC?', a: 'Não. Cada número de série vale para 1 PC, como a ativação do Windows: na primeira instalação ele fica preso ao computador e, em outro PC, o launcher bloqueia a instalação. Trocou de PC? Fale com o suporte.' },
-  { q: 'Vai bagunçar o meu jogo?', a: 'Não. Antes de instalar, o launcher guarda uma cópia de cada arquivo que vai ser substituído. Em Desinstalar Patch tudo volta ao original com um clique.' },
+  { q: 'Vai mexer em outro jogo que eu já tenho?', a: 'Não. O PES 2027 é instalado numa pasta própria (PES2027) e não toca em outras instalações do PES 2021 ou do Football Life. Para remover, use Desinstalar no launcher. Dá para trocar de edição depois: o launcher baixa só os estádios que faltam.' },
   { q: 'Funciona na Master League em andamento?', a: 'As telas novas funcionam em qualquer carreira. Para aproveitar o calendário brasileiro, os estaduais e os módulos de carreira, o ideal é começar uma Master League nova.' },
   { q: 'Quanto tempo demora para liberar?', a: 'Pix e cartão liberam em poucos minutos. A área do cliente se atualiza sozinha quando o pagamento cai.' },
   { q: 'Meus dados de pagamento ficam guardados?', a: 'Não. O pagamento é feito na página do ASAAS, instituição de pagamento autorizada pelo Banco Central. Os dados do cartão nunca passam pelo nosso site, e não guardamos cartão, CPF nem dados bancários: só o registro de que o pedido foi pago.' },

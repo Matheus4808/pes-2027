@@ -157,7 +157,7 @@ export function Entrar() {
               </label>
               <label className="check form__wide">
                 <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
-                <span>Entendo que cada licença vale para <b>1 PC</b> e que o PES 2027 Revolution é um mod de fã, não oficial, que exige o Football Life 2026 instalado.</span>
+                <span>Entendo que cada licença vale para <b>1 PC</b> e que o PES 2027 Revolution é um mod de fã, não oficial.</span>
               </label>
             </>
           )}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgePercent, Check, Clock, Copy, CreditCard, Gift, QrCode, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, LogOut, MonitorCheck, MonitorX, RefreshCw, Share2, ShoppingCart, Users, Wallet } from 'lucide-react'
 import { chamarFuncao, supabase, useSessao } from '../lib/supabase'
 import { irPara, urlAbsoluta } from '../lib/rota'
@@ -28,7 +28,7 @@ export function Conta() {
   const [pedido, setPedido] = useState<Pedido | null>(null)
   const [arquivos, setArquivos] = useState<Arquivo[]>([])
   const [erro, setErro] = useState('')
-  // volta do ASAAS: ?pagamento=ok (só aviso; quem libera a licença é o webhook)
+  // volta do ASAAS: ?pagamento=ok (só aviso; a licença sai pelo webhook ou pela conferência direta no ASAAS)
   const [retorno] = useState(() => new URLSearchParams(window.location.search).get('pagamento'))
 
   useEffect(() => { if (sessao === null) irPara('/entrar') }, [sessao])
@@ -49,6 +49,18 @@ export function Conta() {
 
   useEffect(() => { if (sessao) carregar() }, [sessao, carregar])
 
+  // confere o pagamento direto no ASAAS (não depende só do webhook): ao abrir a página e a cada 15 s enquanto houver pedido em aberto
+  const conferir = useCallback(async () => {
+    const r = await chamarFuncao<{ pago?: boolean }>('conferir-pagamento', {})
+    if (r.dados?.pago) await carregar()
+  }, [carregar])
+  const conferiuInicio = useRef(false)
+  useEffect(() => {
+    if (!carregado || conferiuInicio.current) return
+    conferiuInicio.current = true
+    if (!licencas.some((l) => l.status === 'ativa') && pedido && pedido.status !== 'pago' && pedido.status !== 'estornado') conferir()
+  }, [carregado, licencas, pedido, conferir])
+
   const ativa = licencas.find((l) => l.status === 'ativa')
   const [trocar, setTrocar] = useState(false)
   const pendente = !trocar && !ativa && pedido?.status === 'pendente' && !!pedido.invoice_url && !!pedido.expira_em && Date.parse(pedido.expira_em) > Date.now()
@@ -57,9 +69,9 @@ export function Conta() {
   // pagamento pendente: confere sozinho a cada 15 s enquanto a aba está visível
   useEffect(() => {
     if (!pendente && !aguardando) return
-    const t = setInterval(() => { if (document.visibilityState === 'visible') carregar() }, 15_000)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') { conferir(); carregar() } }, 15_000)
     return () => clearInterval(t)
-  }, [pendente, aguardando, carregar])
+  }, [pendente, aguardando, carregar, conferir])
 
   if (!sessao) return <LayoutConta><p className="conta-carregando">Carregando…</p></LayoutConta>
   const nome = (sessao.user.user_metadata?.nome as string | undefined)?.split(' ')[0]
@@ -137,8 +149,8 @@ function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arqu
         </ul>
         <ol className="passos">
           <li>Baixe e abra o launcher.</li>
-          <li>Na aba <b>Instalador</b>, escolha a pasta do Football Life 2026 e cole seu número de série.</li>
-          <li>O launcher ativa a licença neste PC, baixa e instala o patch. Depois é só ir em <b>Play</b>.</li>
+          <li>Na aba <b>Instalar / Atualizar</b>, escolha o disco (ele cria a pasta <b>PES2027</b>), a edição (LITE, STANDARD ou ULTRA) e cole seu número de série.</li>
+          <li>O launcher ativa a licença neste PC e baixa o jogo completo. Depois é só clicar em <b>Jogar</b>. As atualizações mensais chegam pelo próprio launcher.</li>
         </ol>
       </article>
     </section>

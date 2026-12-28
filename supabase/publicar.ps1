@@ -24,6 +24,8 @@ npx -y supabase@latest functions deploy criar-cobranca --remote=$ref --no-verify
 npx -y supabase@latest functions deploy asaas-webhook  --remote=$ref --no-verify-jwt
 npx -y supabase@latest functions deploy ativar         --remote=$ref --no-verify-jwt
 npx -y supabase@latest functions deploy saque          --remote=$ref --no-verify-jwt
+npx -y supabase@latest functions deploy download       --remote=$ref --no-verify-jwt
+npx -y supabase@latest functions deploy conferir-pagamento --remote=$ref --no-verify-jwt
 
 Write-Host ''
 Write-Host 'Pronto. Webhook no ASAAS (Integrações > Webhooks > Adicionar):' -ForegroundColor Green

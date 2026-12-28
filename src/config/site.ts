@@ -18,7 +18,7 @@ export const site = {
    */
   presale: true,
   /** Tamanho do patch baixado pelo launcher depois da compra. */
-  patchSize: '≈ 5,5 GB',
+  patchSize: '≈ 170 a 210 GB',
   /** Preço exibido, ex.: 'R$ 49,90'. Vazio = "Preço a anunciar". */
   price: env.VITE_PRICE || 'R$ 99,90',
   /** Preço "de", ex.: 'R$ 79,90' (opcional, aparece riscado). */
