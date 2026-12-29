@@ -10,6 +10,9 @@ type Licenca = { id: string; serial: string; status: 'ativa' | 'revogada'; ativa
 type Pedido = { id: string; status: string; forma: 'PIX' | 'CREDIT_CARD'; valor_centavos: number; desconto_centavos: number; cupom: string | null; invoice_url: string | null; expira_em: string | null; criado_em: string; pago_em: string | null }
 type Arquivo = { id: string; nome: string; versao: string | null; tamanho: string | null; url: string }
 
+// launcher: o mesmo link público que a tabela downloads usa (o arquivo sozinho não instala nada sem a série)
+const LAUNCHER_URL = 'https://pub-b5212a0b1f4343b6a6d32241f2a7a816.r2.dev/launcher/PES2027-Revolution-Launcher.exe'
+
 const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
 
 const mascaraDoc = (v: string) => {
@@ -92,7 +95,8 @@ export function Conta() {
       {retorno === 'cancelado' && !ativa && <Aviso>Pagamento não concluído. Você pode tentar de novo quando quiser.</Aviso>}
       {!carregado && <p className="conta-carregando">Carregando sua conta…</p>}
 
-      {carregado && ativa && <CartaoLicenca licenca={ativa} arquivos={arquivos} />}
+      {carregado && ativa && <InstalarLauncher arquivo={arquivos.find((a) => a.id === 'launcher')} />}
+      {carregado && ativa && <CartaoLicenca licenca={ativa} arquivos={arquivos.filter((a) => a.id !== 'launcher')} />}
       {carregado && !ativa && licencas.some((l) => l.status === 'revogada') && (
         <Aviso tipo="erro">Sua licença foi revogada (estorno ou contestação do pagamento). Fale com o suporte se isso for um engano.</Aviso>
       )}
@@ -102,6 +106,21 @@ export function Conta() {
 
       <Seguranca email={sessao.user.email ?? ''} />
     </LayoutConta>
+  )
+}
+
+function InstalarLauncher({ arquivo }: { arquivo?: Arquivo }) {
+  const url = arquivo?.url ?? LAUNCHER_URL
+  const info = [arquivo?.versao ? `Versão ${arquivo.versao}` : '', arquivo?.tamanho ?? '3 MB', 'Windows 10 e 11'].filter(Boolean).join(' · ')
+  return (
+    <section className="conta-card conta-card--destaque launcher-cta">
+      <div>
+        <p className="ed__tag"><Download size={14} aria-hidden="true" /> Comece por aqui</p>
+        <h2 className="conta-h2">Instale o launcher do PES 2027 Revolution</h2>
+        <p className="conta-nota">Ele baixa o jogo completo, ativa sua série neste PC, traz as atualizações mensais e o gerenciador de mods. {info}.</p>
+      </div>
+      <a className="btn btn--volt btn--lg" href={url} download rel="noopener"><Download size={18} aria-hidden="true" /> Baixar o launcher</a>
+    </section>
   )
 }
 
@@ -138,7 +157,7 @@ function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arqu
 
       <article className="conta-card">
         <p className="ed__tag"><Download size={14} aria-hidden="true" /> Downloads</p>
-        {arquivos.length === 0 && <p className="conta-nota">Os arquivos aparecem aqui assim que forem liberados.</p>}
+        {arquivos.length === 0 && <p className="conta-nota">O launcher está no botão <b>Baixar o launcher</b>, no topo da página. Outros arquivos aparecem aqui quando forem liberados.</p>}
         <ul className="arquivos">
           {arquivos.map((a) => (
             <li key={a.id}>
@@ -148,8 +167,8 @@ function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arqu
           ))}
         </ul>
         <ol className="passos">
-          <li>Baixe e abra o launcher.</li>
-          <li>Na aba <b>Instalar / Atualizar</b>, escolha o disco (ele cria a pasta <b>PES2027</b>), a edição (LITE, STANDARD ou ULTRA) e cole seu número de série.</li>
+          <li>Clique em <b>Baixar o launcher</b> e abra o arquivo <b>PES2027-Revolution-Launcher.exe</b>. Se o Windows mostrar um aviso azul, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</li>
+          <li>Na aba <b>Instalar e atualizar</b>, escolha o disco (ele cria a pasta <b>PES2027</b>), a edição (LITE, STANDARD ou ULTRA) e cole seu número de série.</li>
           <li>O launcher ativa a licença neste PC e baixa o jogo completo. Depois é só clicar em <b>Jogar</b>. As atualizações mensais chegam pelo próprio launcher.</li>
         </ol>
       </article>

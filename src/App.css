@@ -367,6 +367,11 @@ i { font-style: normal; color: var(--acento); }
 .conta-card--destaque .ed__tag { color: var(--volt); }
 .conta-h2 { font: 800 28px/1.1 var(--display); }
 .conta-nota { color: var(--mut); font-size: 14px; line-height: 1.6; }
+.launcher-cta { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
+.launcher-cta .conta-h2 { margin: 6px 0 8px; }
+.launcher-cta .conta-nota { margin: 0; max-width: 60ch; }
+.launcher-cta .btn { flex-shrink: 0; }
+@media (max-width: 720px) { .launcher-cta { flex-direction: column; align-items: stretch; } }
 .conta-acoes { display: flex; flex-wrap: wrap; gap: 10px; }
 .conta-seg .ed__tag { color: var(--txt); }
 .serial { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-radius: 12px; background: var(--sup-2); box-shadow: inset 0 0 0 1px var(--borda); }
