@@ -1,16 +1,19 @@
 // POST /functions/v1/criar-cobranca   (exige usuário logado: Authorization: Bearer <jwt>)
-// Corpo: { nome, cpfCnpj, forma: 'PIX' | 'CREDIT_CARD', cupom?, convite? }
-//        { simular: true, cupom?, convite? }  -> só calcula o preço (não cria nada no ASAAS)
-// Cria (ou reaproveita) o cliente no ASAAS e uma cobrança de pré-venda.
+// Corpo: { plano, nome, cpfCnpj, forma: 'PIX' | 'CREDIT_CARD', cupom?, convite? }
+//        { simular: true, plano, cupom?, convite? }  -> só calcula o preço (não cria nada no ASAAS)
+// Cria (ou reaproveita) o cliente no ASAAS e uma cobrança avulsa do plano escolhido.
+// - Sem licença: compra nova (gera a série). Com licença ativa: RENOVAÇÃO/UPGRADE da licença DA PRÓPRIA CONTA
+//   (o id da licença sai do banco pelo usuário do token; o navegador nunca escolhe licença nem usuário).
 // - Cupom e convite são validados AQUI; o desconto e quem indicou ficam gravados no pedido.
-// - O VALOR vem do servidor (PRECO_CENTAVOS), nunca do navegador.
+// - O VALOR e o PERÍODO vêm da tabela planos, nunca do navegador.
 // - Nome e CPF vão direto para o ASAAS (exigidos para emitir a cobrança) e NÃO são gravados no nosso banco.
 // - Pix e cartão são pagos na fatura hospedada do ASAAS: nenhum dado de cartão passa pelo site.
 import { admin, asaas, corsDe, cpfCnpjValido, dataBR, falha, json, lerJson } from '../_shared/comum.ts'
 import { calcularPreco } from '../_shared/preco.ts'
 import { COLUNAS_PEDIDO, conferirNoAsaas, type Pedido } from '../_shared/pagamento.ts'
 
-type Corpo = { nome?: unknown; cpfCnpj?: unknown; forma?: unknown; cupom?: unknown; convite?: unknown; simular?: unknown }
+type Corpo = { plano?: unknown; nome?: unknown; cpfCnpj?: unknown; forma?: unknown; cupom?: unknown; convite?: unknown; simular?: unknown }
+const MAX_ANTECIPADO_MESES = 24 // não deixa acumular mais de 2 anos pagos à frente
 const FATURA_RE = /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//
 
 Deno.serve(async (req) => {
@@ -31,12 +34,25 @@ Deno.serve(async (req) => {
     const b = await lerJson<Corpo>(req)
     const db = admin()
 
-    // ---------------------------------------------------------- preço (cupom + convite), sempre calculado no servidor
-    const preco = await calcularPreco(db, user.id, b?.cupom, b?.convite)
+    // ---------------------------------------------------------- licença da conta: decide se é compra nova ou renovação
+    const { data: lics, error: el } = await db.from('licencas').select('id, acesso_ate').eq('user_id', user.id).eq('status', 'ativa')
+      .order('criado_em', { ascending: false }).limit(1)
+    if (el) throw el
+    const lic = lics?.[0] as { id: string; acesso_ate: string | null } | undefined
+    if (lic && lic.acesso_ate === null) return falha('Sua licença não tem vencimento: as atualizações já estão garantidas.', 409, cors)
+
+    // ---------------------------------------------------------- preço (plano + cupom + convite), sempre calculado no servidor
+    const preco = await calcularPreco(db, user.id, b?.plano, b?.cupom, b?.convite, !!lic)
     if ('erro' in preco) return falha(preco.erro, preco.status, cors)
+    const base = lic?.acesso_ate && Date.parse(lic.acesso_ate) > Date.now() ? new Date(lic.acesso_ate) : new Date()
+    const novoAcesso = new Date(base); novoAcesso.setMonth(novoAcesso.getMonth() + preco.plano.meses)
+    if (lic && novoAcesso.getTime() > Date.now() + MAX_ANTECIPADO_MESES * 30.5 * 86_400_000) {
+      return falha('Você já tem atualizações garantidas por bastante tempo. Renove mais perto do vencimento.', 409, cors)
+    }
     if (b?.simular === true) {
       return json({ bruto: preco.bruto, desconto: preco.desconto, total: preco.total, percentual: preco.percentual,
-        cupom: preco.cupom, convite: preco.convite }, 200, cors)
+        cupom: preco.cupom, convite: preco.convite, plano: preco.plano.id, meses: preco.plano.meses,
+        renovacao: !!lic, acesso_ate: novoAcesso.toISOString() }, 200, cors)
     }
 
     const nome = typeof b?.nome === 'string' ? b.nome.trim().replace(/\s+/g, ' ') : ''
@@ -54,15 +70,12 @@ Deno.serve(async (req) => {
       if ((await conferirNoAsaas(a).catch(() => a.status)) === 'pago') return falha('Seu pagamento já foi confirmado. Atualize a página para ver sua série.', 409, cors)
     }
 
-    // ---------------------------------------------------------- já comprou?
-    const { data: lic } = await db.from('licencas').select('id').eq('user_id', user.id).eq('status', 'ativa').limit(1)
-    if (lic?.length) return falha('Você já tem uma licença ativa. Veja na sua área.', 409, cors)
-
     // ---------------------------------------------------------- cobrança pendente da mesma forma e ainda válida: reaproveita
-    const { data: pend } = await db.from('pedidos').select('id, forma, invoice_url, expira_em, cupom, indicador_id, valor_centavos')
+    const { data: pend } = await db.from('pedidos').select('id, forma, invoice_url, expira_em, cupom, indicador_id, valor_centavos, plano, licenca_id')
       .eq('user_id', user.id).eq('status', 'pendente').order('criado_em', { ascending: false }).limit(1)
     const p0 = pend?.[0]
     const mesmoPreco = p0 && p0.cupom === preco.cupom && p0.indicador_id === preco.indicadorId && p0.valor_centavos === preco.total
+      && p0.plano === preco.plano.id && (p0.licenca_id ?? null) === (lic?.id ?? null)
     if (p0?.invoice_url && mesmoPreco && p0.forma === forma && p0.expira_em && Date.parse(p0.expira_em) > Date.now()) {
       return json({ invoiceUrl: p0.invoice_url, reaproveitada: true }, 200, cors)
     }
@@ -102,6 +115,8 @@ Deno.serve(async (req) => {
       .insert({
         user_id: user.id, valor_centavos: centavos, valor_bruto_centavos: preco.bruto, desconto_centavos: preco.desconto,
         cupom: preco.cupom, indicador_id: preco.indicadorId, forma, expira_em: `${vence}T23:59:59-03:00`,
+        plano: preco.plano.id, meses: preco.plano.meses, licenca_id: lic?.id ?? null,
+        produto: lic ? 'revolution-renovacao' : 'revolution-plano',
       }).select('id').single()
     if (ep || !ped) throw ep ?? new Error('pedido')
 
@@ -110,7 +125,8 @@ Deno.serve(async (req) => {
       billingType: forma, // só Pix ou cartão (sem boleto)
       value: centavos / 100,
       dueDate: vence,
-      description: 'PES 2027 Revolution — Edição Revolution, pré-venda (licença para 1 PC)' + (preco.cupom ? ` · cupom ${preco.cupom}` : ''),
+      description: `PES 2027 Revolution — plano ${preco.plano.nome} (${preco.plano.meses === 1 ? '1 mês' : preco.plano.meses + ' meses'} de atualizações)`
+        + (lic ? ' · renovação' : ' · licença para 1 PC') + (preco.cupom ? ` · cupom ${preco.cupom}` : ''),
       externalReference: ped.id,
     }
     const sucesso = Deno.env.get('ASAAS_SUCCESS_URL') // só funciona se o domínio estiver cadastrado no ASAAS

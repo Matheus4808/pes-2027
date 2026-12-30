@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { useInView } from 'framer-motion'
 import {
-  ArrowRight, BadgeCheck, Building2, ChartLine, Check, FilePen, Flag, Flame, Globe, Handshake, HeartPulse,
-  IdCard, Landmark, Lock, Mic, Scale, Share2, ShieldCheck, ShoppingCart, Shuffle, Sparkles, Sprout, Trophy, Users, Wrench,
+  BadgeCheck, Ban, BookOpen, Briefcase, Building2, CalendarClock, ChartLine, Check, FilePen, Flag, Flame, Globe, GraduationCap,
+  Handshake, HeartPulse, IdCard, Landmark, Lock, Mic, Radio, RefreshCw, Save, Scale, Share2, Shield, ShieldCheck, ShoppingCart, Shuffle,
+  Sparkles, Sprout, Trophy, Tv, UserRound, Users, Wallet, Wrench,
 } from 'lucide-react'
 import type { LucideProps } from 'lucide-react'
 import mlHub from '../assets/img/tema-ml-hub.webp'
 import placarTv from '../assets/img/tema-placar-tv.webp'
-import { brasil, exclusivos, inclui, mensal, passos, realismo, requisitos, stats, type Icone } from '../data/patch'
+import { brasil, exclusivos, inclui, mensal, novidades, passos, realismo, requisitos, stats, totalModulos, type Icone } from '../data/patch'
+import { economia, planosAVenda, porMes, prevendaAberta, reais, type Plano } from '../data/planos'
 import { site } from '../config/site'
 import { comprar, prefersReducedMotion } from '../lib/nav'
-import { Logo, Print, Reveal, SectionTitle } from './ui'
+import { Print, Reveal, SectionTitle } from './ui'
 
 const icones: Record<Icone, ComponentType<LucideProps>> = {
-  handshake: Handshake, scale: Scale, file: FilePen, shuffle: Shuffle, mic: Mic, share: Share2,
-  landmark: Landmark, building: Building2, badge: BadgeCheck, flame: Flame,
-  cards: IdCard, flag: Flag, cross: HeartPulse, sprout: Sprout, globe: Globe, chart: ChartLine,
+  handshake: Handshake, scale: Scale, file: FilePen, shuffle: Shuffle, mic: Mic, share: Share2, briefcase: Briefcase, user: UserRound,
+  users: Users, book: BookOpen, landmark: Landmark, building: Building2, badge: BadgeCheck, flame: Flame, ban: Ban, wallet: Wallet,
+  shield: Shield, save: Save, cards: IdCard, flag: Flag, cross: HeartPulse, sprout: Sprout, radio: Radio, tv: Tv,
+  globe: Globe, chart: ChartLine, trophy: Trophy, sprout2: GraduationCap,
 }
 
 /* ------------------------------------------------------------------ números */
@@ -62,8 +65,8 @@ export function Exclusivo() {
   return (
     <section id="exclusivo" className="section exclusivo">
       <div className="container">
-        <SectionTitle kicker="Só no Revolution" lead="Nenhum outro patch tem isso. São sistemas novos, escritos do zero para o PES 2021, que mudam o que acontece antes, durante e depois de cada jogo.">
-          16 módulos <i>exclusivos.</i>
+        <SectionTitle kicker="Só no Revolution" lead="Nenhum outro patch tem isso. São sistemas novos, escritos do zero sobre o Football Life 26, que mudam o que acontece antes, durante e depois de cada jogo.">
+          {totalModulos} módulos <i>exclusivos.</i>
         </SectionTitle>
 
         <div className="ex">
@@ -168,46 +171,95 @@ export function Brasil() {
   )
 }
 
-/* ------------------------------------------------------------------ pré-venda */
-export function PreVenda() {
+/* ------------------------------------------------------------------ planos */
+function CardPlano({ p }: { p: Plano }) {
+  const eco = economia(p)
+  const destaque = p.id === 'prevenda' || (p.id === 'anual' && !prevendaAberta())
   return (
-    <section id="pre-venda" className="section prevenda">
+    <Reveal as="article" className={`plano${destaque ? ' plano--destaque' : ''}`}>
+      {p.selo && <span className="plano__selo">{p.selo}</span>}
+      <h3>{p.nome}</h3>
+      <p className="plano__preco"><b>{reais(p.centavos)}</b><span>{p.periodo}</span></p>
+      <p className="plano__mes">
+        {p.meses > 1 ? <>equivale a <b>{porMes(p)}/mês</b></> : <>sem compromisso</>}
+        {eco > 0 && <em>economize {eco}%</em>}
+      </p>
+      <ul className="plano__lista">
+        <li><Check size={15} aria-hidden="true" />{p.meses === 1 ? '1 mês' : `${p.meses} meses`} de atualizações</li>
+        <li><Check size={15} aria-hidden="true" />Número de série para 1 PC</li>
+        <li><Check size={15} aria-hidden="true" />{p.soPrimeira ? 'Preço de pré-venda na primeira compra' : 'Renove ou troque de plano quando quiser'}</li>
+      </ul>
+      <button type="button" className={`btn btn--block ${destaque ? 'btn--volt' : 'btn--vio'}`} onClick={() => void comprar(p.id)} aria-label={`Escolher o plano ${p.nome}`}>
+        <ShoppingCart size={17} aria-hidden="true" /> Escolher
+      </button>
+    </Reveal>
+  )
+}
+
+export function Planos() {
+  const lista = planosAVenda()
+  return (
+    <section id="planos" className="section planos">
       <div className="prevenda__arco" aria-hidden="true" />
-      <div className="container prevenda__grid">
-        <div>
-          <SectionTitle kicker={site.presale ? 'Pré-venda' : 'Venda liberada'} lead={site.presale
-            ? 'Quem compra agora garante o menor preço, recebe a série na hora e é o primeiro a baixar no lançamento.'
-            : 'Compre, receba a série na hora e baixe pelo launcher.'}>
-            Garanta a sua <i>{site.edition}.</i>
-          </SectionTitle>
-          <ol className="passos-venda">
-            {passos.map((p) => (
-              <li key={p.n}><b>{p.n}</b><div><h3>{p.titulo}</h3><p>{p.texto}</p></div></li>
-            ))}
-          </ol>
-          <dl className="req">
-            {requisitos.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
-          </dl>
+      <div className="container">
+        <SectionTitle center kicker="Planos" lead="Você escolhe por quanto tempo quer receber as atualizações. O jogo é seu: se o plano vencer, ele continua funcionando na última versão que você recebeu.">
+          Escolha o seu <i>plano.</i>
+        </SectionTitle>
+        <div className={`planos__grid planos__grid--${lista.length}`}>
+          {lista.map((p) => <CardPlano key={p.id} p={p} />)}
+        </div>
+        <div className="planos__info">
+          <p><RefreshCw size={15} aria-hidden="true" /> <b>Sem cobrança automática.</b> Para renovar ou fazer upgrade, é só escolher um plano na área do cliente. O tempo novo soma com o que ainda falta.</p>
+          <p><CalendarClock size={15} aria-hidden="true" /> <b>Plano vencido?</b> O jogo continua abrindo normalmente, só não recebe as versões novas até você renovar.</p>
+          <p><Lock size={15} aria-hidden="true" /> Pix ou cartão pela página segura do ASAAS. <ShieldCheck size={15} aria-hidden="true" /> Não guardamos cartão, CPF nem dados bancários.</p>
         </div>
 
-        <Reveal as="article" className="oferta">
-          <span className="oferta__selo">{site.presale ? 'Pré-venda' : 'Disponível'}</span>
-          <Logo size="sm" claro />
-          <h3>{site.edition}</h3>
-          <p className="preco preco--claro">
-            {site.priceFrom && <s>{site.priceFrom}</s>}
-            <b>{site.price}</b>
-            <span>pagamento único · <span className="preco__mensal">atualizações todo mês</span></span>
-          </p>
-          <ul className="checks">
-            {inclui.map((it) => <li key={it}><Check size={16} aria-hidden="true" />{it}</li>)}
+        <div className="prevenda__grid planos__como">
+          <div>
+            <h3 className="planos__h3">Como comprar</h3>
+            <ol className="passos-venda">
+              {passos.map((p) => (
+                <li key={p.n}><b>{p.n}</b><div><h3>{p.titulo}</h3><p>{p.texto}</p></div></li>
+              ))}
+            </ol>
+          </div>
+          <div>
+            <h3 className="planos__h3">Requisitos e o que vem incluído</h3>
+            <dl className="req">
+              {requisitos.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
+            </dl>
+            <ul className="checks planos__inclui">
+              {inclui.map((it) => <li key={it}><Check size={16} aria-hidden="true" />{it}</li>)}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ novidades da 1.0 */
+export function Novidades() {
+  const [aba, setAba] = useState(0)
+  const g = novidades[aba]
+  return (
+    <section id="novidades" className="section novidades">
+      <div className="container">
+        <SectionTitle kicker="Versão 1.0 · 28/12/2026" lead="Tudo o que entrou no lançamento do PES 2027 Revolution. E todo mês chega mais pelo launcher.">
+          O que tem <i>na versão 1.0.</i>
+        </SectionTitle>
+        <div className="nov">
+          <div className="nov__abas" role="tablist" aria-label="Novidades por área">
+            {novidades.map((n, i) => (
+              <button key={n.titulo} type="button" role="tab" aria-selected={i === aba} className={i === aba ? 'is-on' : ''} onClick={() => setAba(i)}>
+                {n.titulo}<small>{n.itens.length}</small>
+              </button>
+            ))}
+          </div>
+          <ul className="nov__lista" role="tabpanel" aria-label={g.titulo}>
+            {g.itens.map((it) => <li key={it}><Check size={16} aria-hidden="true" />{it}</li>)}
           </ul>
-          <button type="button" className="btn btn--volt btn--block btn--lg" onClick={() => void comprar()}>
-            <ShoppingCart size={18} aria-hidden="true" /> {site.presale ? 'Garantir na pré-venda' : 'Comprar agora'} <ArrowRight size={18} aria-hidden="true" />
-          </button>
-          <p className="oferta__seguro"><Lock size={13} aria-hidden="true" /> Pix ou cartão pela página segura do ASAAS</p>
-          <p className="oferta__seguro"><ShieldCheck size={13} aria-hidden="true" /> Não guardamos cartão, CPF nem dados bancários</p>
-        </Reveal>
+        </div>
       </div>
     </section>
   )
@@ -215,16 +267,16 @@ export function PreVenda() {
 
 const ICONES_MENSAL = { users: Users, trophy: Trophy, sparkles: Sparkles, wrench: Wrench } as const
 
-/** Faixa "atualizações todo mês": deixa claro que a compra não é por ano. */
+/** Faixa "atualizações todo mês": o que o plano ativo recebe. */
 export function Mensal() {
   return (
     <section className="section mensal" aria-labelledby="mensal-titulo">
       <div className="container">
         <Reveal className="mensal__faixa">
           <div>
-            <p className="kicker">Compra única</p>
-            <h2 id="mensal-titulo">Paga uma vez. <em>Atualiza todo mês.</em></h2>
-            <p>Não é um patch por ano: quem tem a {site.edition} recebe uma atualização nova todos os meses, direto pelo launcher, sem pagar de novo.</p>
+            <p className="kicker">Atualização mensal</p>
+            <h2 id="mensal-titulo">Plano ativo. <em>Atualiza todo mês.</em></h2>
+            <p>Enquanto o seu plano estiver ativo, a {site.edition} recebe uma atualização nova todos os meses, direto pelo launcher, baixando só o que mudou.</p>
           </div>
           <ul className="mensal__lista">
             {mensal.map((m) => {

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BadgePercent, Check, Clock, Copy, CreditCard, Gift, QrCode, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, LogOut, MonitorCheck, MonitorX, RefreshCw, Share2, ShoppingCart, Users, Wallet } from 'lucide-react'
+import { BadgePercent, CalendarCheck, CalendarX, Check, Clock, Copy, CreditCard, Gift, Infinity as Infinito, QrCode, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, LogOut, MonitorCheck, MonitorX, RefreshCw, Share2, ShoppingCart, Users, Wallet } from 'lucide-react'
 import { chamarFuncao, supabase, useSessao } from '../lib/supabase'
 import { irPara, urlAbsoluta } from '../lib/rota'
-import { site } from '../config/site'
+import { planoEscolhido } from '../lib/nav'
+import { economia, planos, planosAVenda, porMes, type PlanoId } from '../data/planos'
 import { conviteGuardado, linkConvite, normalizarConvite } from '../lib/convite'
 import { Aviso, LayoutConta } from './Layout'
 
-type Licenca = { id: string; serial: string; status: 'ativa' | 'revogada'; ativada: boolean; ativada_em: string | null; criado_em: string }
-type Pedido = { id: string; status: string; forma: 'PIX' | 'CREDIT_CARD'; valor_centavos: number; desconto_centavos: number; cupom: string | null; invoice_url: string | null; expira_em: string | null; criado_em: string; pago_em: string | null }
+type Licenca = { id: string; serial: string; status: 'ativa' | 'revogada'; ativada: boolean; ativada_em: string | null; criado_em: string; acesso_ate: string | null; plano: string | null; origem: 'compra' | 'cortesia' }
+type Pedido = { id: string; status: string; forma: 'PIX' | 'CREDIT_CARD'; valor_centavos: number; desconto_centavos: number; cupom: string | null; invoice_url: string | null; expira_em: string | null; criado_em: string; pago_em: string | null; plano: string | null; meses: number | null }
 type Arquivo = { id: string; nome: string; versao: string | null; tamanho: string | null; url: string }
 
 // launcher: o mesmo link público que a tabela downloads usa (o arquivo sozinho não instala nada sem a série)
@@ -39,8 +40,8 @@ export function Conta() {
 
   const carregar = useCallback(async () => {
     const [l, p, a] = await Promise.all([
-      supabase.from('licencas').select('id, serial, status, ativada, ativada_em, criado_em').order('criado_em', { ascending: false }),
-      supabase.from('pedidos').select('id, status, forma, valor_centavos, desconto_centavos, cupom, invoice_url, expira_em, criado_em, pago_em').order('criado_em', { ascending: false }).limit(1),
+      supabase.from('licencas').select('id, serial, status, ativada, ativada_em, criado_em, acesso_ate, plano, origem').order('criado_em', { ascending: false }),
+      supabase.from('pedidos').select('id, status, forma, valor_centavos, desconto_centavos, cupom, invoice_url, expira_em, criado_em, pago_em, plano, meses').order('criado_em', { ascending: false }).limit(1),
       supabase.from('downloads').select('id, nome, versao, tamanho, url').order('ordem'),
     ])
     if (l.error || p.error) setErro('Não foi possível carregar seus dados. Atualize a página.')
@@ -61,13 +62,15 @@ export function Conta() {
   useEffect(() => {
     if (!carregado || conferiuInicio.current) return
     conferiuInicio.current = true
-    if (!licencas.some((l) => l.status === 'ativa') && pedido && pedido.status !== 'pago' && pedido.status !== 'estornado') conferir()
+    if (pedido && pedido.status !== 'pago' && pedido.status !== 'estornado') conferir()
   }, [carregado, licencas, pedido, conferir])
 
   const ativa = licencas.find((l) => l.status === 'ativa')
   const [trocar, setTrocar] = useState(false)
-  const pendente = !trocar && !ativa && pedido?.status === 'pendente' && !!pedido.invoice_url && !!pedido.expira_em && Date.parse(pedido.expira_em) > Date.now()
-  const aguardando = !ativa && retorno === 'ok'
+  const pendente = !trocar && pedido?.status === 'pendente' && !!pedido.invoice_url && !!pedido.expira_em && Date.parse(pedido.expira_em) > Date.now()
+  const aguardando = retorno === 'ok' && (!ativa || pedido?.status !== 'pago')
+  const vencida = !!ativa && !!ativa.acesso_ate && Date.parse(ativa.acesso_ate) <= Date.now()
+  const [renovar, setRenovar] = useState(false)
 
   // pagamento pendente: confere sozinho a cada 15 s enquanto a aba está visível
   useEffect(() => {
@@ -91,17 +94,18 @@ export function Conta() {
       </div>
 
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      {aguardando && carregado && <Aviso tipo="ok">Pagamento recebido. Estamos liberando sua licença: esta página se atualiza sozinha em instantes.</Aviso>}
+      {aguardando && carregado && <Aviso tipo="ok">Pagamento recebido. Estamos liberando seu plano: esta página se atualiza sozinha em instantes.</Aviso>}
       {retorno === 'cancelado' && !ativa && <Aviso>Pagamento não concluído. Você pode tentar de novo quando quiser.</Aviso>}
       {!carregado && <p className="conta-carregando">Carregando sua conta…</p>}
 
       {carregado && ativa && <InstalarLauncher arquivo={arquivos.find((a) => a.id === 'launcher')} />}
-      {carregado && ativa && <CartaoLicenca licenca={ativa} arquivos={arquivos.filter((a) => a.id !== 'launcher')} />}
+      {carregado && ativa && <CartaoLicenca licenca={ativa} arquivos={arquivos.filter((a) => a.id !== 'launcher')} onRenovar={() => { setRenovar(true); setTimeout(() => document.getElementById('renovar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />}
       {carregado && !ativa && licencas.some((l) => l.status === 'revogada') && (
         <Aviso tipo="erro">Sua licença foi revogada (estorno ou contestação do pagamento). Fale com o suporte se isso for um engano.</Aviso>
       )}
       {carregado && pendente && pedido && <Pendente pedido={pedido} onAtualizar={carregar} onTrocar={() => setTrocar(true)} />}
       {carregado && !ativa && !pendente && <Comprar onCriada={carregar} conviteConta={(sessao.user.user_metadata?.convite as string | undefined) ?? ''} />}
+      {carregado && ativa && ativa.acesso_ate && !pendente && (renovar || vencida) && <Comprar renovacao={ativa} onCriada={carregar} conviteConta="" />}
       {carregado && <Indicacoes />}
 
       <Seguranca email={sessao.user.email ?? ''} />
@@ -124,7 +128,7 @@ function InstalarLauncher({ arquivo }: { arquivo?: Arquivo }) {
   )
 }
 
-function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arquivo[] }) {
+function CartaoLicenca({ licenca, arquivos, onRenovar }: { licenca: Licenca; arquivos: Arquivo[]; onRenovar: () => void }) {
   const [ver, setVer] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const copiar = async () => {
@@ -152,7 +156,8 @@ function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arqu
             ? <><MonitorCheck size={16} aria-hidden="true" /> Ativada em 1 PC desde {dataBR(licenca.ativada_em)}</>
             : <><MonitorX size={16} aria-hidden="true" /> Ainda não ativada. O primeiro PC que usar a série fica vinculado a ela.</>}
         </p>
-        <p className="conta-nota">Comprada em {dataBR(licenca.criado_em)}. Não compartilhe a série: ela vale para <b>um único PC</b>. Em outro computador o launcher bloqueia a instalação.</p>
+        <StatusPlano licenca={licenca} onRenovar={onRenovar} />
+        <p className="conta-nota">{licenca.origem === 'cortesia' ? 'Liberada' : 'Comprada'} em {dataBR(licenca.criado_em)}. Não compartilhe a série: ela vale para <b>um único PC</b>. Em outro computador o launcher bloqueia a instalação.</p>
       </article>
 
       <article className="conta-card">
@@ -176,15 +181,38 @@ function CartaoLicenca({ licenca, arquivos }: { licenca: Licenca; arquivos: Arqu
   )
 }
 
+const nomePlano = (id: string | null) => planos.find((p) => p.id === id)?.nome ?? (id === 'cortesia' ? 'Cortesia' : 'Anual')
+
+/** Até quando a licença recebe atualizações + botão de renovar/upgrade. */
+function StatusPlano({ licenca, onRenovar }: { licenca: Licenca; onRenovar: () => void }) {
+  if (!licenca.acesso_ate) {
+    return <p className="plano-st plano-st--ok"><Infinito size={16} aria-hidden="true" /> <span>Atualizações sem vencimento{licenca.origem === 'cortesia' ? ' (cortesia)' : ''}.</span></p>
+  }
+  const fim = Date.parse(licenca.acesso_ate)
+  const dias = Math.ceil((fim - Date.now()) / 86_400_000)
+  const vencido = dias <= 0
+  return (
+    <div className={`plano-st ${vencido ? 'plano-st--vencido' : dias <= 15 ? 'plano-st--perto' : 'plano-st--ok'}`}>
+      <p>
+        {vencido ? <CalendarX size={16} aria-hidden="true" /> : <CalendarCheck size={16} aria-hidden="true" />}
+        <span>{vencido
+          ? <>Plano {nomePlano(licenca.plano)} <b>vencido em {dataBR(licenca.acesso_ate)}</b>. O jogo continua funcionando na última versão que você recebeu; renove para voltar a receber as atualizações.</>
+          : <>Plano {nomePlano(licenca.plano)}: atualizações até <b>{dataBR(licenca.acesso_ate)}</b>{dias <= 15 ? ` (faltam ${dias} ${dias === 1 ? 'dia' : 'dias'})` : ''}.</>}</span>
+      </p>
+      <button type="button" className="btn btn--volt btn--sm" onClick={onRenovar}><RefreshCw size={15} aria-hidden="true" /> Renovar ou fazer upgrade</button>
+    </div>
+  )
+}
+
 function Pendente({ pedido, onAtualizar, onTrocar }: { pedido: Pedido; onAtualizar: () => void; onTrocar: () => void }) {
   const url = pedido.invoice_url && FATURA_RE.test(pedido.invoice_url) ? pedido.invoice_url : ''
   const pix = pedido.forma === 'PIX'
   return (
     <section className="conta-card conta-card--destaque">
       <p className="ed__tag"><Clock size={14} aria-hidden="true" /> Pagamento em aberto · {pix ? 'Pix' : 'Cartão'}</p>
-      <h2 className="conta-h2">Pedido de {reais(pedido.valor_centavos)} criado em {dataBR(pedido.criado_em)}</h2>
+      <h2 className="conta-h2">Plano {nomePlano(pedido.plano)} · {reais(pedido.valor_centavos)} · pedido de {dataBR(pedido.criado_em)}</h2>
       {pedido.cupom && pedido.desconto_centavos > 0 && <p className="conta-nota"><BadgePercent size={14} aria-hidden="true" /> Cupom <b>{pedido.cupom}</b> aplicado: {reais(pedido.desconto_centavos)} de desconto.</p>}
-      <p className="conta-nota">{pix ? 'O Pix é confirmado em segundos depois de pago.' : 'O cartão é confirmado na hora.'} Esta página se atualiza sozinha: assim que o pagamento cair, sua série e o launcher aparecem aqui.</p>
+      <p className="conta-nota">{pix ? 'O Pix é confirmado em segundos depois de pago.' : 'O cartão é confirmado na hora.'} Esta página se atualiza sozinha: assim que o pagamento cair, seu plano é liberado aqui.</p>
       <div className="conta-acoes">
         {url && <a className="btn btn--volt btn--lg" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={17} aria-hidden="true" /> {pix ? 'Abrir o Pix' : 'Pagar com cartão'}</a>}
         <button type="button" className="btn btn--ghost btn--lg" onClick={onAtualizar}><RefreshCw size={16} aria-hidden="true" /> Já paguei, atualizar</button>
@@ -194,32 +222,39 @@ function Pendente({ pedido, onAtualizar, onTrocar }: { pedido: Pedido; onAtualiz
   )
 }
 
-type Simulacao = { bruto: number; desconto: number; total: number; percentual: number; cupom: string | null; convite: string | null }
+type Simulacao = { bruto: number; desconto: number; total: number; percentual: number; cupom: string | null; convite: string | null; plano: string; meses: number; renovacao: boolean; acesso_ate: string }
 
-function Comprar({ onCriada, conviteConta }: { onCriada: () => void; conviteConta: string }) {
+/** Compra nova (sem licença) ou renovação/upgrade (renovacao = licença ativa da própria conta). */
+function Comprar({ onCriada, conviteConta, renovacao }: { onCriada: () => void; conviteConta: string; renovacao?: Licenca }) {
+  const opcoes = planosAVenda(Date.now(), !!renovacao)
+  const [plano, setPlano] = useState<PlanoId>(() => {
+    const v = planoEscolhido() as PlanoId
+    if (opcoes.some((p) => p.id === v)) return v
+    return opcoes.some((p) => p.id === 'prevenda') ? 'prevenda' : 'anual'
+  })
   const [nome, setNome] = useState('')
   const [doc, setDoc] = useState('')
   const [enviando, setEnviando] = useState<'' | 'PIX' | 'CREDIT_CARD'>('')
   const [erro, setErro] = useState('')
   const [cupom, setCupom] = useState('')
-  // convite: o do link (guardado no navegador) ou o que ficou na conta no cadastro
-  const [convite, setConvite] = useState(() => conviteGuardado() || normalizarConvite(conviteConta))
+  // convite: o do link (guardado no navegador) ou o que ficou na conta no cadastro; não vale na renovação
+  const [convite, setConvite] = useState(() => (renovacao ? '' : conviteGuardado() || normalizarConvite(conviteConta)))
   const [sim, setSim] = useState<Simulacao | null>(null)
   const [conferindo, setConferindo] = useState(false)
   const [erroCodigo, setErroCodigo] = useState('')
+  const escolhido = planos.find((p) => p.id === plano)!
 
-  const conferir = async (cp = cupom, cv = convite) => {
+  const conferir = async (cp = cupom, cv = convite, pl: string = plano) => {
     setErroCodigo('')
-    if (!cp.trim() && !cv.trim()) { setSim(null); return true }
     setConferindo(true)
-    const r = await chamarFuncao<Simulacao>('criar-cobranca', { simular: true, cupom: cp.trim(), convite: cv.trim() })
+    const r = await chamarFuncao<Simulacao>('criar-cobranca', { simular: true, plano: pl, cupom: cp.trim(), convite: cv.trim() })
     setConferindo(false)
     if (!r.ok) { setSim(null); setErroCodigo(r.dados.erro ?? 'Não foi possível conferir o código.'); return false }
     setSim(r.dados)
     return true
   }
-  // convite que veio pelo link: confere uma vez ao abrir
-  useEffect(() => { if (convite) void conferir('', convite) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // preço e (na renovação) o novo vencimento confirmados pelo servidor ao abrir e a cada troca de plano
+  useEffect(() => { void conferir(cupom, convite, plano) }, [plano]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pagar = async (forma: 'PIX' | 'CREDIT_CARD') => {
     setErro('')
@@ -228,28 +263,49 @@ function Comprar({ onCriada, conviteConta }: { onCriada: () => void; conviteCont
     if (d.length !== 11 && d.length !== 14) { setErro('Informe um CPF ou CNPJ válido.'); return }
     if (!(await conferir())) return
     setEnviando(forma)
-    const r = await chamarFuncao<{ invoiceUrl?: string }>('criar-cobranca', { nome: nome.trim(), cpfCnpj: d, forma, cupom: cupom.trim(), convite: convite.trim() })
+    const r = await chamarFuncao<{ invoiceUrl?: string }>('criar-cobranca', { plano, nome: nome.trim(), cpfCnpj: d, forma, cupom: cupom.trim(), convite: convite.trim() })
     const url = r.dados.invoiceUrl ?? ''
     if (!r.ok || !FATURA_RE.test(url)) { setEnviando(''); setErro(r.dados.erro ?? 'Não foi possível gerar a cobrança agora.'); onCriada(); return }
     setDoc('') // o CPF não fica nem na tela depois de enviado
+    try { sessionStorage.removeItem('pes27_plano') } catch { /* modo privado */ }
     onCriada()
     window.location.assign(url) // fatura hospedada do ASAAS
   }
 
+  const valido = sim && sim.plano === plano
   return (
-    <section className="conta-grid">
+    <section className="conta-grid" id={renovacao ? 'renovar' : 'comprar'}>
       <article className="conta-card conta-card--destaque">
-        <p className="ed__tag"><ShoppingCart size={14} aria-hidden="true" /> Pré-venda — Edição Revolution</p>
+        <p className="ed__tag"><ShoppingCart size={14} aria-hidden="true" /> {renovacao ? 'Renovar ou fazer upgrade' : 'Escolha o seu plano'}</p>
+        <div className="escolha" role="radiogroup" aria-label="Planos">
+          {opcoes.map((p) => {
+            const eco = economia(p)
+            return (
+              <label key={p.id} className={`escolha__op${p.id === plano ? ' is-on' : ''}`}>
+                <input type="radio" name="plano" value={p.id} checked={p.id === plano} onChange={() => { setPlano(p.id); setSim(null) }} />
+                <span className="escolha__nome">{p.nome}{p.selo && <em>{p.selo}</em>}</span>
+                <span className="escolha__det">{p.meses === 1 ? '1 mês' : `${p.meses} meses`} de atualizações{p.meses > 1 ? ` · ${porMes(p)}/mês` : ''}{eco > 0 ? ` · −${eco}%` : ''}</span>
+                <b>{reais(p.centavos)}</b>
+              </label>
+            )
+          })}
+        </div>
         <p className="ed__price">
-          {sim && sim.desconto > 0 ? <s>{reais(sim.bruto)}</s> : site.priceFrom && <s>{site.priceFrom}</s>}
-          <b>{sim ? reais(sim.total) : site.price}</b>
-          <span>pagamento único · licença para 1 PC</span>
+          {valido && sim.desconto > 0 && <s>{reais(sim.bruto)}</s>}
+          <b>{valido ? reais(sim.total) : reais(escolhido.centavos)}</b>
+          <span>{escolhido.nome} · {escolhido.meses === 1 ? '1 mês' : `${escolhido.meses} meses`} de atualizações · sem cobrança automática</span>
         </p>
-        {sim && sim.desconto > 0 && <p className="conta-desconto"><BadgePercent size={15} aria-hidden="true" /> Cupom {sim.cupom}: −{sim.percentual}% ({reais(sim.desconto)})</p>}
+        {valido && sim.desconto > 0 && <p className="conta-desconto"><BadgePercent size={15} aria-hidden="true" /> Cupom {sim.cupom}: −{sim.percentual}% ({reais(sim.desconto)})</p>}
+        {renovacao && valido && (
+          <p className="conta-desconto"><CalendarCheck size={15} aria-hidden="true" /> <span>Depois do pagamento, atualizações até <b>{dataBR(sim.acesso_ate)}</b>{renovacao.acesso_ate && Date.parse(renovacao.acesso_ate) > Date.now() ? ` (somado ao que falta do plano atual, que vai até ${dataBR(renovacao.acesso_ate)})` : ''}.</span></p>
+        )}
         <ul className="checks">
-          <li><Check size={16} aria-hidden="true" />Atualizações todos os meses incluídas, sem pagar de novo</li>
-          <li><Check size={16} aria-hidden="true" />Número de série liberado aqui assim que o pagamento for confirmado</li>
-          <li><Check size={16} aria-hidden="true" />Launcher com instalação, atualização e desinstalação</li>
+          {renovacao
+            ? <><li><Check size={16} aria-hidden="true" />A mesma série e o mesmo PC: nada muda na instalação</li>
+                <li><Check size={16} aria-hidden="true" />O launcher libera as versões novas assim que o pagamento cair</li></>
+            : <><li><Check size={16} aria-hidden="true" />Número de série liberado aqui assim que o pagamento for confirmado</li>
+                <li><Check size={16} aria-hidden="true" />Se o plano vencer, o jogo continua na última versão recebida</li></>}
+          <li><Check size={16} aria-hidden="true" />Atualizações todos os meses enquanto o plano estiver ativo</li>
           <li><Check size={16} aria-hidden="true" />Pix ou cartão de crédito na página segura do ASAAS</li>
         </ul>
       </article>
@@ -275,12 +331,14 @@ function Comprar({ onCriada, conviteConta }: { onCriada: () => void; conviteCont
               </button>
             </div>
           </label>
-          <label>
-            <span>Código de convite <em>(de quem te indicou)</em></span>
-            <input value={convite} onChange={(e) => { setConvite(normalizarConvite(e.target.value)); setSim(null) }}
-              onBlur={() => { if (convite.length === 6 || cupom) void conferir() }}
-              autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={6} placeholder="6 letras e números" />
-          </label>
+          {!renovacao && (
+            <label>
+              <span>Código de convite <em>(de quem te indicou)</em></span>
+              <input value={convite} onChange={(e) => { setConvite(normalizarConvite(e.target.value)); setSim(null) }}
+                onBlur={() => { if (convite.length === 6 || cupom) void conferir() }}
+                autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={6} placeholder="6 letras e números" />
+            </label>
+          )}
           {sim?.convite && !erroCodigo && <p className="conta-nota"><Check size={13} aria-hidden="true" /> Convite <b>{sim.convite}</b> confirmado.</p>}
           {erroCodigo && <Aviso tipo="erro">{erroCodigo}</Aviso>}
         </div>

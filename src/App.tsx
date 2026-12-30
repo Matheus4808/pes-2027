@@ -1,7 +1,7 @@
 import { MotionConfig } from 'framer-motion'
 import { Header } from './components/Header'
 import { Hero } from './components/Hero'
-import { Brasil, Exclusivo, Mensal, Numeros, PreVenda, Realismo } from './components/Secoes'
+import { Brasil, Exclusivo, Mensal, Novidades, Numeros, Planos, Realismo } from './components/Secoes'
 import { Faq } from './components/Faq'
 import { FinalCta, Footer, MobileCta } from './components/Footer'
 import { Entrar } from './pages/Entrar'
@@ -25,8 +25,9 @@ export default function App() {
         <Exclusivo />
         <Realismo />
         <Brasil />
+        <Novidades />
         <Mensal />
-        <PreVenda />
+        <Planos />
         <Faq />
         <FinalCta />
       </main>

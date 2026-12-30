@@ -1,30 +1,47 @@
-// Preço da compra: valor base (PRECO_CENTAVOS) - cupom; e quem indicou (convite ou dono do cupom).
-// Tudo decidido aqui, no servidor. O navegador só manda os códigos digitados.
+// Preço da compra: valor do PLANO (tabela public.planos) - cupom; e quem indicou (convite ou dono do cupom).
+// Tudo decidido aqui, no servidor. O navegador só manda o id do plano e os códigos digitados.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.49.4'
-import { env } from './comum.ts'
 
+export type Plano = { id: string; nome: string; meses: number; valor_centavos: number; disponivel_ate: string | null; so_primeira_compra: boolean }
 export type Preco = {
   bruto: number; desconto: number; total: number; percentual: number
   cupom: string | null; convite: string | null; indicadorId: string | null
+  plano: Plano
 }
 type Erro = { erro: string; status: number }
 
 const CONVITE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/
 const CUPOM_RE = /^[A-Z0-9_-]{3,20}$/
 const TENTATIVAS_HORA = 20
+const PLANO_RE = /^[a-z]{3,20}$/
+
+/** Plano válido e à venda agora. `renovacao` = a conta já tem licença (pré-venda é só para a 1ª compra). */
+export async function lerPlano(db: SupabaseClient, planoIn: unknown, renovacao: boolean): Promise<Plano | Erro> {
+  const id = typeof planoIn === 'string' ? planoIn.trim().toLowerCase() : ''
+  if (!PLANO_RE.test(id)) return { erro: 'Escolha um plano.', status: 400 }
+  const { data: p, error } = await db.from('planos')
+    .select('id, nome, meses, valor_centavos, disponivel_ate, so_primeira_compra').eq('id', id).eq('ativo', true).maybeSingle()
+  if (error) throw error
+  if (!p) return { erro: 'Plano indisponível.', status: 400 }
+  if (p.disponivel_ate && Date.parse(p.disponivel_ate) <= Date.now()) return { erro: `O plano ${p.nome} não está mais disponível.`, status: 400 }
+  if (p.so_primeira_compra && renovacao) return { erro: `O plano ${p.nome} vale só para a primeira compra. Escolha outro plano para renovar.`, status: 400 }
+  return p as Plano
+}
 
 /** Código como o usuário digitou -> forma canônica (maiúsculas, sem espaços; no convite O->0, I/L->1). */
 export const normalizarConvite = (v: unknown) =>
   typeof v === 'string' ? v.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1') : ''
 export const normalizarCupom = (v: unknown) => (typeof v === 'string' ? v.toUpperCase().replace(/\s/g, '') : '')
 
-export async function calcularPreco(db: SupabaseClient, userId: string, cupomIn: unknown, conviteIn: unknown): Promise<Preco | Erro> {
-  const bruto = Number(env('PRECO_CENTAVOS', '9990'))
+export async function calcularPreco(db: SupabaseClient, userId: string, planoIn: unknown, cupomIn: unknown, conviteIn: unknown, renovacao: boolean): Promise<Preco | Erro> {
+  const plano = await lerPlano(db, planoIn, renovacao)
+  if ('erro' in plano) return plano
+  const bruto = plano.valor_centavos
   let indicadorId: string | null = null
   let convite: string | null = null
 
-  // ------------------------------------------------------------ convite
-  const cv = normalizarConvite(conviteIn)
+  // ------------------------------------------------------------ convite (só na 1ª compra: renovação não gera comissão de convite)
+  const cv = renovacao ? '' : normalizarConvite(conviteIn)
   if (cv) {
     if (!CONVITE_RE.test(cv)) return { erro: 'Código de convite inválido. Ele tem 6 letras e números.', status: 400 }
     const { data } = await db.from('convites').select('user_id').eq('codigo', cv).maybeSingle()
@@ -60,5 +77,5 @@ export async function calcularPreco(db: SupabaseClient, userId: string, cupomIn:
   const desconto = Math.round((bruto * percentual) / 100)
   const total = bruto - desconto
   if (total < 500) return { erro: 'Cupom inválido ou fora do prazo.', status: 400 } // o ASAAS não cobra menos de R$ 5
-  return { bruto, desconto, total, percentual, cupom, convite, indicadorId }
+  return { bruto, desconto, total, percentual, cupom, convite, indicadorId, plano }
 }

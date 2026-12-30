@@ -1,7 +1,7 @@
 // Confirmação de pagamento compartilhada pelo webhook do ASAAS e pela conferência ativa (conferir-pagamento).
 // Sempre busca o pagamento na API do ASAAS (fonte da verdade) e confere status, valor e externalReference.
-// Idempotente: chamar duas vezes não cria segunda licença nem segunda comissão.
-import { admin, asaas, gerarSerial } from './comum.ts'
+// Idempotente: chamar duas vezes não cria segunda licença, não soma o período duas vezes nem cria segunda comissão.
+import { admin, asaas } from './comum.ts'
 
 export const PAGO = new Set(['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'])
 export const ESTORNADO = new Set(['REFUNDED', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'])
@@ -35,40 +35,19 @@ export async function confirmarPago(ped: Pedido, p: Record<string, unknown>): Pr
     console.warn('pagamento não confere', ped.asaas_payment_id, p.status, p.value)
     return false
   }
-  const agora = new Date().toISOString()
-  const primeiraVez = ped.status !== 'pago'
-  const { error: eu } = await db.from('pedidos').update({ status: 'pago', pago_em: agora, atualizado_em: agora, invoice_url: null }).eq('id', ped.id)
-  if (eu) throw eu
-  if (primeiraVez) await registrarIndicacao(ped)
-  const { data: lic } = await db.from('licencas').select('id, status').eq('pedido_id', ped.id).maybeSingle()
-  if (!lic) {
-    let feito = false
-    for (let i = 0; i < 5 && !feito; i++) {
-      const { error } = await db.from('licencas').insert({ user_id: ped.user_id, pedido_id: ped.id, serial: gerarSerial() })
-      if (!error) feito = true
-      else if (error.code !== '23505') throw error
-      else {
-        // 23505 pode ser a série repetida (tenta outra) ou a licença já criada por uma chamada simultânea
-        const { data: l2 } = await db.from('licencas').select('id').eq('pedido_id', ped.id).maybeSingle()
-        if (l2) feito = true
-      }
-    }
-    if (!feito) throw new Error('não consegui gerar a série')
-  } else if (lic.status !== 'ativa') {
-    const { error } = await db.from('licencas').update({ status: 'ativa' }).eq('id', lic.id)
-    if (error) throw error
-  }
+  // pedido -> pago + licença (compra nova) ou + período (renovação), numa transação só no banco (liberar_pedido)
+  const { data, error } = await db.rpc('liberar_pedido', { p_pedido: ped.id })
+  if (error) throw error
+  if ((data as { primeira_vez?: boolean } | null)?.primeira_vez) await registrarIndicacao(ped)
   return true
 }
 
 /** Estorno/chargeback: pedido estornado, licença revogada, comissão não paga cancelada. */
 export async function estornar(ped: Pedido) {
   const db = admin()
-  const agora = new Date().toISOString()
-  const { error: e1 } = await db.from('pedidos').update({ status: 'estornado', atualizado_em: agora }).eq('id', ped.id)
+  // compra nova: licença revogada; renovação: só o período comprado sai (estornar_pedido, atômico)
+  const { error: e1 } = await db.rpc('estornar_pedido', { p_pedido: ped.id })
   if (e1) throw e1
-  const { error: e2 } = await db.from('licencas').update({ status: 'revogada' }).eq('pedido_id', ped.id)
-  if (e2) throw e2
   const { data: com, error: e3 } = await db.from('comissoes').select('id, status').eq('pedido_id', ped.id).maybeSingle()
   if (e3) throw e3
   if (com && com.status !== 'paga') {

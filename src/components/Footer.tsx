@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, ShoppingCart } from 'lucide-react'
 import { site, type SocialKey } from '../config/site'
 import { Logo } from './ui'
-import { comprar, navItems, scrollToId } from '../lib/nav'
+import { navItems, scrollToId } from '../lib/nav'
 import { irPara } from '../lib/rota'
 
 const year = new Date().getFullYear()
@@ -15,9 +15,9 @@ export function FinalCta() {
     <section className="final">
       <div className="container final__inner">
         <h2>Seu clube. Sua carreira. <i>O futebol de verdade.</i></h2>
-        <p>{site.edition} por {site.price}{site.presale ? ' na pré-venda' : ''}.</p>
+        <p>{site.edition} com planos a partir de R$ 9,99 por mês no anual.</p>
         <div className="final__ctas">
-          <button type="button" className="btn btn--vio btn--lg" onClick={() => void comprar()}><ShoppingCart size={18} aria-hidden="true" /> {site.presale ? 'Garantir na pré-venda' : 'Comprar agora'}</button>
+          <button type="button" className="btn btn--vio btn--lg" onClick={() => scrollToId('planos')}><ShoppingCart size={18} aria-hidden="true" /> Ver os planos</button>
           <button type="button" className="btn btn--ghost btn--lg" onClick={() => scrollToId('faq')}>Tirar dúvidas <ArrowRight size={18} aria-hidden="true" /></button>
         </div>
       </div>
@@ -32,7 +32,7 @@ export function Footer() {
       <div className="container footer__grid">
         <div className="footer__brand">
           <Logo size="md" claro onClick={() => scrollToId('inicio')} />
-          <p>Exclusividade e realismo para o seu PES 2021.</p>
+          <p>Exclusividade e realismo sobre o Football Life 26.</p>
           {socials.length > 0 && (
             <div className="footer__social">
               {socials.map((k) => <a key={k} href={site.social[k]} target="_blank" rel="noopener noreferrer">{socialLabels[k]}</a>)}
@@ -52,7 +52,7 @@ export function Footer() {
       </div>
       <div className="container footer__legal">
         <p>
-          PES 2027 Revolution é um projeto de fã independente, sem vínculo com a KONAMI. eFootball, PES e Pro Evolution Soccer são marcas da KONAMI.
+          PES 2027 Revolution é um projeto de fã independente, sem vínculo com a KONAMI nem com o Football Life. eFootball, PES e Pro Evolution Soccer são marcas da KONAMI.
           Nomes de clubes, competições e marcas citados pertencem aos respectivos proprietários e aparecem apenas para identificar o conteúdo do jogo.
         </p>
         <p>© {year} PES 2027 Revolution</p>
@@ -66,7 +66,7 @@ export function MobileCta() {
   const [show, setShow] = useState(false)
   useEffect(() => {
     const onScroll = () => {
-      const pv = document.getElementById('pre-venda')?.getBoundingClientRect()
+      const pv = document.getElementById('planos')?.getBoundingClientRect()
       const naOferta = pv ? pv.top < window.innerHeight && pv.bottom > 0 : false
       setShow(window.scrollY > window.innerHeight * 0.8 && !naOferta)
     }
@@ -79,9 +79,9 @@ export function MobileCta() {
         <motion.div className="mcta" initial={{ y: 80 }} animate={{ y: 0 }} exit={{ y: 80 }} transition={{ duration: 0.25 }}>
           <div>
             <b>{site.edition}</b>
-            <span>{site.presale ? 'Pré-venda' : 'Disponível'} · {site.price}</span>
+            <span>Planos a partir de R$ 29,90</span>
           </div>
-          <button type="button" className="btn btn--vio btn--sm" onClick={() => void comprar()}><ShoppingCart size={15} aria-hidden="true" /> Garantir</button>
+          <button type="button" className="btn btn--vio btn--sm" onClick={() => scrollToId('planos')}><ShoppingCart size={15} aria-hidden="true" /> Ver planos</button>
         </motion.div>
       )}
     </AnimatePresence>
